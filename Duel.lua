@@ -139,8 +139,10 @@ local function Keep(d, won, how)
     data.duels = data.duels or {}
     local m, t = Score(d)
     local list = data.duels
+    -- sd: settled in sudden death (tied when the 5 minutes ran out), for the site's badge
+    local sd = d.race == "most5" and how == "score" and CountTo(d.mine, MINUTES) == CountTo(d.theirs, MINUTES) or nil
     list[#list + 1] = { id = d.id, t = d.started or ns.Now(), opp = d.opp, race = d.race, won = won, how = how,
-        score = { m, t }, mine = Times(d.mine), theirs = Times(d.theirs) }
+        score = { m, t }, mine = Times(d.mine), theirs = Times(d.theirs), items = table.concat(d.items or {}, ","), sd = sd }
     while #list > KEEP do table.remove(list, 1) end
 end
 
@@ -204,7 +206,7 @@ end
 
 local function Start(d)
     d.state, d.goAt, d.started = "on", GetTime() + COUNTDOWN, ns.Now()
-    d.mine, d.theirs, d.heard = {}, {}, GetTime()
+    d.mine, d.theirs, d.items, d.heard = {}, {}, {}, GetTime() -- items: which fish each of mine was
     duel = d
     ReelDB.duel = d
     Countdown(d)
@@ -343,7 +345,8 @@ ns.On("REEL_CATCH", function(items)
     local added = false
     for _, item in ipairs(items or {}) do
         if IsFish(item.id) then
-            for _ = 1, item.qty or 1 do d.mine[#d.mine + 1] = at end
+            d.items = d.items or {}
+            for _ = 1, item.qty or 1 do d.mine[#d.mine + 1] = at; d.items[#d.items + 1] = item.id end
             added = true
         end
     end

@@ -176,6 +176,16 @@ function ns.ExportString(days)
     local yells = {}
     for _, y in ipairs(data.yells or {}) do yells[#yells + 1] = List({ Num(y[1]), Str(y[2]) }) end
 
+    -- Finished duels (Duel.lua): id, start, opponent, race, won (1/0), how ("score", "quit", "left"),
+    -- my fish, their fish, settled in sudden death (1/0), my catch times (seconds after Go, comma
+    -- separated) and which fish each was. The site counts one once both players' agree.
+    local duels = {}
+    for _, d in ipairs(data.duels or {}) do
+        local sc = d.score or {}
+        duels[#duels + 1] = List({ Str(d.id), Num(d.t), Str(d.opp), Str(d.race), d.won and "1" or "0", Str(d.how or "score"),
+            Num(sc[1] or 0), Num(sc[2] or 0), d.sd and "1" or "0", Str(d.mine or ""), Str(d.items or "") })
+    end
+
     local zlist, zmaps, slist = {}, {}, {}
     for i, z in ipairs(zl) do zlist[i] = Str(z); zmaps[i] = Num(data.maps and data.maps[z] or 0) end
     for i, s in ipairs(sl) do slist[i] = Str(s) end
@@ -206,6 +216,7 @@ function ns.ExportString(days)
         '"catches":' .. List(catches),
         '"wins":' .. List(wins),
         '"yells":' .. List(yells),
+        '"duels":' .. List(duels),
         '"events":' .. List((function()
             local out = {}
             for i, s in ipairs(ns.EventStrings and ns.EventStrings() or {}) do out[i] = Str(s) end

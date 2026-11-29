@@ -11,8 +11,8 @@
 --               the hover tooltip; a missing thing is a greyed icon and a red "none"
 -- Rows go skill, then status (Tastyfish, lure, food, camp), then session (count,
 -- pace, zone fish). The size comes from what the rows show (timer digits counted
--- as 8s) and never shrinks while the bar stays up, so nothing wobbles; an item
--- turned off takes no space.
+-- as 8s) and never shrinks while the bar stays up, so nothing wobbles, until an item
+-- leaves it; an item turned off takes no space.
 --
 -- There's no skill line ("No line: the row is the timer"): the cast countdown and the catch
 -- timer are an amber wash behind the Fishing row (Vertical) or cell (Horizontal) that drains
@@ -886,6 +886,7 @@ local function DrawCatch(L, caught)
 end
 
 local wasShown, lastSettings = false, nil
+local lastRows = {}  -- the items on the bar last time, by key
 local forFishing = false -- the bar's up for fishing, not only for the window or Options
 local quiet = false      -- combat started with the bar up only for the window: clicks off, fades
 local LURE_ONLY = { key = "lureButtonOnly", name = L["Lure"], group = "status", order = 20 }
@@ -955,10 +956,16 @@ function ns.UpdateBar()
             bar:SetAlpha(1)
             for _, b in pairs(bar.buttons) do b:EnableMouse(true) end
         end
-        -- Sizes start over each time the bar comes up, and when its settings change.
+        -- Sizes start over each time the bar comes up, when its settings change, and when an item
+        -- leaves it (the pole taken off: Lure, Food, Camp and Bags go; a finished duel), so the bar
+        -- doesn't keep empty room. An item coming or a value changing only ever grows it.
         local sig = LayoutMode(s)
         for _, seg in ipairs(segments) do if not Hidden(s, seg) then sig = sig .. "," .. seg.key end end
-        if (shown and not wasShown) or sig ~= lastSettings then wipe(high) end
+        local onBar, gone = {}, false
+        for _, r in ipairs(rows) do onBar[r.seg.key] = true end
+        for key in pairs(lastRows) do if not onBar[key] then gone = true end end
+        lastRows = onBar
+        if (shown and not wasShown) or sig ~= lastSettings or gone then wipe(high) end
         wasShown, lastSettings = shown, sig
         bar:SetShown(shown)
         bar:EnableMouse(not s.barLocked)

@@ -44,6 +44,7 @@ ns.FISH = {
     [13891] = { name = "Bloated Whitescale Salmon", best = "Winterspring", zones = {} },
     [21243] = { name = "Bloated Mightfish", best = "Azshara", zones = {} },
     [1467] = { name = "Spotted Sunfish", best = "Redridge Mountains", zones = {} },
+    [12238] = { name = "Darkshore Grouper", best = "Darkshore", zones = { "Darkshore" } },
     [6717] = { name = "Gaffer Jack", best = "Silithus", zones = {} },
     [16967] = { name = "Feralas Ahi", best = "Feralas", zones = {} },
     [16968] = { name = "Sar'theris Striker", best = "Desolace", zones = {} },

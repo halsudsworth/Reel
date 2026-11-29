@@ -223,6 +223,7 @@ local function OnLoot()
     session.catches = session.catches + 1
     session.last = now
     local shown -- the first item, for the bar
+    local caught = {} -- for REEL_CATCH: { id, qty } per item
     for slot = 1, GetNumLootItems() do
         local link = GetLootSlotLink(slot)
         local id = link and tonumber(link:match("item:(%d+)"))
@@ -246,10 +247,12 @@ local function OnLoot()
                 data.records.stack = { qty = qty, link = link, time = now, zone = zone }
             end
             shown = shown or { id = id, link = link }
+            caught[#caught + 1] = { id = id, qty = qty }
         end
     end
     if shown then ns.ShowCatch(shown.id, shown.link, data.fish[shown.id].count) end
     ns.Fire("REEL_DATA_CHANGED")
+    ns.Fire("REEL_CATCH", caught)
 end
 ns.On("LOOT_READY", OnLoot)
 ns.On("LOOT_OPENED", OnLoot)

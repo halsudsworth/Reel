@@ -288,3 +288,17 @@ function ns.DebugSound()
     ns.Print(string.format("Sound test: %d input devices, %ds each. Talk and fish the whole time.", #devices, DEVICE_SECONDS))
     C_Timer.After(3, NextDevice) -- give the login a moment
 end
+
+-- The game's "R.E.E.L. has been blocked from an action only available to the Blizzard UI": which
+-- function, kept in ReelDB.blocked (last 20) for reading from the saved file, since the client's
+-- taint log didn't appear when turned on (2026-11-29).
+local function Blocked(event, addon, func)
+    if not ReelDB then return end
+    ReelDB.blocked = ReelDB.blocked or {}
+    local list = ReelDB.blocked
+    list[#list + 1] = { t = ns.Now(), event = event, addon = addon, func = func,
+        stack = debugstack and debugstack(2, 12, 0) or nil, combat = InCombatLockdown() }
+    while #list > 20 do table.remove(list, 1) end
+end
+ns.On("ADDON_ACTION_BLOCKED", function(addon, func) Blocked("ADDON_ACTION_BLOCKED", addon, func) end)
+ns.On("ADDON_ACTION_FORBIDDEN", function(addon, func) Blocked("ADDON_ACTION_FORBIDDEN", addon, func) end)

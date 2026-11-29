@@ -217,6 +217,24 @@ function ns.ExportString(days)
     return PREFIX .. Base64("{" .. table.concat(fields, ",") .. "}"), #catches
 end
 
+-- R.E.E.L. Uploader (uploader/ in the site's repo; not released): with /reel uploader on, every
+-- logout and /reload keeps this character's last 30 days as an export string in its saved data,
+-- upload = { made = time, s = string }, for the uploader to send to halsudsworth.com. Made here
+-- because class, level, skill and realm are only known in game. Off, nothing is kept.
+-- PLAYER_LOGOUT runs before REEL_SAVE, so the catches still have their times.
+ns.On("PLAYER_LOGOUT", function()
+    local d = ns.Data()
+    if not d then return end
+    if not (ReelDB.settings and ReelDB.settings.uploader) then d.upload = nil; return end
+    local ok, s = pcall(ns.ExportString, 30)
+    if ok and s then d.upload = { made = ns.Now(), s = s } end
+end)
+
+function ns.ToggleUploader()
+    ReelDB.settings.uploader = (not ReelDB.settings.uploader) or nil
+    ns.Print(ReelDB.settings.uploader and L["Uploader on: every logout and /reload keeps your last 30 days for R.E.E.L. Uploader."] or L["Uploader off."])
+end
+
 -- The window ----------------------------------------------------------------
 -- One selected line holding the whole string, so Ctrl+C copies all of it.
 

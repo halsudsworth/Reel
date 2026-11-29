@@ -58,4 +58,5 @@ Calendar.lua
 EventArt.lua
 Event.lua
 Guild.lua
+Duel.lua
 Options.lua

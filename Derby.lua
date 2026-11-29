@@ -1,5 +1,6 @@
 -- Stranglethorn Fishing Extravaganza: a Speckled Tastyfish counter on the bar,
--- shown only while the contest runs (Sundays 2-4 PM server time). It turns
+-- shown only while the contest runs (Sundays 2-4 PM server time), and then only in Stranglethorn
+-- or with Tastyfish in your bags. It turns
 -- green once you have enough to turn in.
 --
 -- Contest details are from Icy Veins' Forever fishing guide: catch 40
@@ -131,6 +132,10 @@ ns.RegisterBarSegment({
     text = function()
         if not ContestRunning() then return end
         local count = GetItemCountCompat(FISH)
+        -- The prizes on Forever are gone in about 30 minutes, not the two hours (the user, 2026-11-29),
+        -- and Riggle yells nothing when they are, so the counter only comes up for someone at the
+        -- contest: in Stranglethorn or carrying Tastyfish. /reel derby still shows it anywhere.
+        if not testMode and count == 0 and ns.EnglishZone(GetZoneText()) ~= "Stranglethorn Vale" then return end
         local t = string.format("%d/%d", count, GOAL)
         if count >= GOAL then
             return { value = "|cff4fd13a" .. t .. "|r", tip = string.format(L["Tastyfish %s - turn in to Riggle Bassbait"], t) }, true

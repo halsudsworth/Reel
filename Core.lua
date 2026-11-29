@@ -12,6 +12,7 @@
 --       REEL_FISHING_BEGIN first cast of a fishing session
 --       REEL_FISHING_END   restoreDelay seconds after the last bobber is gone
 --       REEL_DATA_CHANGED  catch data changed
+--       REEL_CATCH         a catch was looted: list of { id, qty }
 
 local _, ns = ...
 -- Locale.lua loads after this file, so strings here look up ns.L when they run, not at load.
@@ -445,7 +446,11 @@ end
 SLASH_REEL1 = "/reel"
 SLASH_REEL2 = "/reelfish" -- Reel Deal also takes /reel
 SlashCmdList.REEL = function(msg)
-    msg = strtrim(msg or ""):lower()
+    msg = strtrim(msg or "")
+    -- /reel duel First Last keeps its capitals
+    local duelArgs = msg:match("^[Dd][Uu][Ee][Ll]%s*(.*)$")
+    if duelArgs then return ns.DuelCommand(duelArgs) end
+    msg = msg:lower()
     if msg == "reset" then
         ns.ConfirmReset()
     elseif msg == "debug" then
@@ -464,6 +469,8 @@ SlashCmdList.REEL = function(msg)
         ns.PrintGuild()
     elseif msg == "export" then
         ns.ShowExport()
+    elseif msg == "uploader" then
+        ns.ToggleUploader()
     elseif msg == "options" or msg == "settings" then
         ns.OpenOptions()
     elseif not ns.ExitCleanView() then

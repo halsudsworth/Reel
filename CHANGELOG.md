@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.10.0
+
+- New: fishing duels. Right-click a player and choose Fishing Duel, right under Duel, or type /reel duel First Last to challenge anyone running R.E.E.L., wherever they are. Pick First to 5 fish or Most fish in 5 minutes. Both screens count down 3, 2, 1, Go, and a fish only counts if you cast after Go. Only fish count, not crates, clams or other junk. The score shows on the fishing bar; a tie at 5 minutes goes to sudden death, where the next fish wins. If your opponent logs off, the bar waits 2 minutes for them before you win. /reel duel quit gives up.
+- Darkshore Grouper is now a Darkshore catch.
+- The fishing bar no longer keeps empty space when items leave it, like Lure, Food, Camp and Bags when you put your fishing pole away.
+- The Tastyfish counter no longer keeps the fishing bar up all Sunday afternoon. During the Stranglethorn Fishing Extravaganza it shows only in Stranglethorn Vale or while you carry Speckled Tastyfish.
+
 ## 1.9.0
 
 - New: Bags on the fishing bar shows how many bag slots you have free while you fish. It turns amber at 5 or fewer and shows a red "Full" when there are none. Only bags that can hold fish count, so quivers, ammo pouches and soul bags are left out. Turn it off with Bag space on the Bar page.

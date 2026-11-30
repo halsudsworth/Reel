@@ -6,7 +6,6 @@
 --
 --   bar    the R.E.E.L. bar: a band on the cast countdown from the end of the quiet start to the
 --          end of the cast, lit once the countdown is in it (Bar.lua draws it, asking ns.BiteWindow)
---   edges  the screen's edges swell softly with the slow ticks, then hold a steady glow
 --   reel   a soft reel roll as the quiet start ends
 --   ring   a ring a little above the screen's middle that fills like a clock hand over the cast,
 --          slate blue through the quiet start and amber after
@@ -18,7 +17,7 @@
 local _, ns = ...
 
 ns.RegisterDefaults({
-    biteBar = true, biteEdges = false, biteReel = true, biteTick = true, biteRing = true, biteLine = true,
+    biteBar = true, biteReel = true, biteTick = true, biteRing = true, biteLine = true,
     biteOn = true, biteRingScale = 100, biteLineScale = 100,
     -- biteRingX, biteRingY, biteLineX, biteLineY: offsets from the screen's middle
 })
@@ -27,12 +26,8 @@ local QUIET = 6           -- seconds after the cast before anything bites (a cat
 local CAST = 27           -- seconds a cast lasts, when the channel doesn't say
 local TICK_FIRST = 1.0   -- seconds to the first tick after the reel roll
 local TICK_MIN = 0.04    -- the closest two ticks come
-local EDGE_RISE = 0.12    -- seconds a pulse takes to swell
-local EDGE_FADE = 0.45    -- seconds a pulse takes to fade
-local EDGE_SLOWEST = 0.4  -- the closest two pulses come (under 3 a second); past that the edges hold steady
-local EDGE_MAX = 0.45     -- the edges at their brightest (the screen's rim is 0.8 of this)
 local SOUNDS = "Interface\\AddOns\\Reel\\Sounds\\"
-local CUES = { bar = "biteBar", edges = "biteEdges", reel = "biteReel", tick = "biteTick", ring = "biteRing", line = "biteLine" }
+local CUES = { bar = "biteBar", reel = "biteReel", tick = "biteTick", ring = "biteRing", line = "biteLine" }
 local TEXTURES = "Interface\\AddOns\\Reel\\Textures\\"
 
 local castAt      -- GetTime() of the cast now in the water
@@ -52,8 +47,10 @@ end
 function ns.BiteCast() return channeling and castAt or nil end
 
 ns.On("REEL_READY", function()
-    -- test: the screen edges off once, so the ring and line are seen on their own
-    if not ReelDB.biteEdgesOffOnce then ReelDB.biteEdgesOffOnce = true; ReelDB.settings.biteEdges = false end
+    -- settings from the test build that are gone: the screen-edge glow (dropped 2026-11-30) and
+    -- the ring's lock (now Move ring and line)
+    ReelDB.biteEdgesOffOnce = nil
+    ReelDB.settings.biteEdges, ReelDB.settings.biteRingLocked = nil, nil
 end)
 
 ns.On("REEL_CAST", function()
@@ -68,33 +65,6 @@ ns.On("UNIT_SPELLCAST_CHANNEL_STOP", function(unit)
     if unit == "player" then channeling = false end
 end)
 
-
--- Edges: four soft amber gradients at the screen's edges.
-local edges
-local function BuildEdges()
-    edges = CreateFrame("Frame", nil, UIParent)
-    edges:SetAllPoints(UIParent)
-    edges:SetFrameStrata("BACKGROUND")
-    edges:SetIgnoreParentAlpha(true)
-    edges:EnableMouse(false)
-    local size = 140
-    local function Side(p1, p2, w, h, orient, fromA, toA)
-        local t = edges:CreateTexture(nil, "BACKGROUND")
-        t:SetColorTexture(1, 1, 1, 1)
-        t:SetPoint(p1); t:SetPoint(p2)
-        if w then t:SetWidth(w) end
-        if h then t:SetHeight(h) end
-        if t.SetGradient and CreateColor then
-            t:SetGradient(orient, CreateColor(0.95, 0.70, 0.29, fromA), CreateColor(0.95, 0.70, 0.29, toA))
-        end
-    end
-    Side("TOPLEFT", "TOPRIGHT", nil, size, "VERTICAL", 0, 0.8)
-    Side("BOTTOMLEFT", "BOTTOMRIGHT", nil, size, "VERTICAL", 0.8, 0)
-    Side("TOPLEFT", "BOTTOMLEFT", size, nil, "HORIZONTAL", 0.8, 0)
-    Side("TOPRIGHT", "BOTTOMRIGHT", size, nil, "HORIZONTAL", 0, 0.8)
-    edges:SetAlpha(0)
-    edges:Show()
-end
 
 local function Play(file)
     if PlaySoundFile then pcall(PlaySoundFile, SOUNDS .. file, "SFX") end
@@ -316,11 +286,10 @@ local function UpdateMarks(elapsed, start, lo, hi, t)
     marks:SetAlpha(marksAlpha)
 end
 
--- Every frame while a cast is in the water: the edges' glow, the reel click and the ticks.
+-- Every frame while a cast is in the water: the reel click, the ticks, the ring and the line.
 local driver = CreateFrame("Frame")
-local reeled, nextTick, glow = false, 0, 0
+local reeled, nextTick = false, 0
 local gap, shrink = TICK_FIRST, 1
-local pulseAt, steadyFrom
 driver:SetScript("OnUpdate", function(_, elapsed)
     if not ReelDB then return end
     local start = ns.BiteCast()
@@ -340,39 +309,11 @@ driver:SetScript("OnUpdate", function(_, elapsed)
         shrink = math.max(0, 1 - TICK_FIRST / math.max(TICK_FIRST * 2, hi - t))
         nextTick = GetTime() + gap
     end
-    local beat = false
     if inside and GetTime() >= nextTick then
-        beat = gap >= EDGE_SLOWEST
         if ns.BiteCue("tick") then Play("bite-tick.ogg") end
         gap = math.max(TICK_MIN, gap * shrink)
         nextTick = GetTime() + gap
     end
-    -- the edges swell and fade with each tick while the ticks are slow (never more than about 2.5
-    -- a second); once the ticks come faster than that the edges stop pulsing and hold a steady
-    -- glow that builds to full as the cast runs out
-    local now = GetTime()
-    if not inside or not ns.BiteCue("edges") then
-        pulseAt, steadyFrom = nil, nil
-    elseif beat then
-        pulseAt = now
-    elseif gap < EDGE_SLOWEST and not steadyFrom then
-        steadyFrom = t
-    end
-    local want = 0
-    if steadyFrom then
-        want = 0.6 + 0.4 * math.min(1, (t - steadyFrom) / math.max(0.5, hi - steadyFrom))
-    elseif inside and ns.BiteCue("edges") then
-        -- each pulse peaks on its tick: it swells over the EDGE_RISE before and fades after
-        if pulseAt then want = math.max(0, 1 - (now - pulseAt) / EDGE_FADE) end
-        local ahead = nextTick - now
-        if gap >= EDGE_SLOWEST and ahead < EDGE_RISE then want = math.max(want, 1 - ahead / EDGE_RISE) end
-    end
-    -- toward the steady glow it eases in; after the cast it fades over a second
-    if steadyFrom and want > glow then glow = math.min(want, glow + elapsed * 2)
-    elseif inside and ns.BiteCue("edges") then glow = want
-    else glow = math.max(0, glow - elapsed) end
-    if glow > 0 and not edges then BuildEdges() end
-    if edges then edges:SetAlpha(glow * EDGE_MAX) end
     UpdateMarks(elapsed, start, lo, hi, t)
 end)
 
@@ -425,7 +366,6 @@ ns.RegisterPage({
         local colours = W.Note(panel, L["Blue while nothing can bite yet, amber once a fish can."], ns.CONTENT_WIDTH - 30)
         colours:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 26, 0)
         above, aboveX = colours, -26
-        Cue("edges", L["Glow at the screen's edges"])
         Head(L["Sounds"])
         Cue("reel", L["Reel click when bites can start"])
         Cue("tick", L["Ticks that speed up until the cast ends"])

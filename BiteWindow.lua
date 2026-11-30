@@ -126,11 +126,13 @@ driver:SetScript("OnUpdate", function(_, elapsed)
     if inside and GetTime() >= nextTick then
         beat = true
         if ns.BiteCue("tick") then Play("bite-tick.ogg") end
-        gap = math.max(TICK_MIN, gap *     -- the edges flash on each tick and fade before the next, so the quickening shows as well as
+        gap = math.max(TICK_MIN, gap * shrink)
+        nextTick = GetTime() + gap
+    end
+    -- the edges flash on each tick and fade before the next, so the quickening shows as well as
     -- sounds; as the ticks crowd together at the end the flashes run into one glow
     if beat and ns.BiteCue("edges") then glow = 1 end
     glow = math.max(0, glow - elapsed / EDGE_FADE)
-sed / EDGE_FADE) or math.max(want, glow - elapsed)
     if glow > 0 and not edges then BuildEdges() end
     if edges then edges:SetAlpha(glow * EDGE_MAX) end
 end)

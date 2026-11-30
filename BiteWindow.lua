@@ -21,7 +21,8 @@ local _, ns = ...
 
 ns.RegisterDefaults({
     biteBar = true, biteEdges = false, biteReel = true, biteTick = true, biteRing = true, biteLine = true,
-    biteRingLocked = true, biteRingScale = 100, -- biteRingX, biteRingY: offset from the screen's middle
+    biteRingLocked = true, biteRingScale = 100, biteLineScale = 100,
+    -- biteRingX, biteRingY, biteLineX, biteLineY: offsets from the screen's middle
 })
 
 local KEEP = 100          -- waits remembered (ReelDB.biteWaits, for checking the timing; not used)
@@ -129,19 +130,22 @@ local function BuildMarks()
     marks:SetIgnoreParentAlpha(true)
     marks:EnableMouse(false)
     local h = UIParent:GetHeight()
+    -- each mark is dragged into place while unlocked (/reel bite move)
+    local function Draggable(f, xKey, yKey)
+        f:SetMovable(true)
+        f:SetClampedToScreen(true)
+        f:RegisterForDrag("LeftButton")
+        f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+        f:SetScript("OnDragStop", function(self)
+            self:StopMovingOrSizing()
+            local x, y = self:GetCenter()
+            local ux, uy = UIParent:GetCenter()
+            ReelDB.settings[xKey], ReelDB.settings[yKey] = x - ux, y - uy
+            ns.PlaceBiteRing()
+        end)
+    end
     local ring = CreateFrame("Frame", nil, marks)
-    -- dragged into place while unlocked (/reel bite move)
-    ring:SetMovable(true)
-    ring:SetClampedToScreen(true)
-    ring:RegisterForDrag("LeftButton")
-    ring:SetScript("OnDragStart", function(self) self:StartMoving() end)
-    ring:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        local x, y = self:GetCenter()
-        local ux, uy = UIParent:GetCenter()
-        ReelDB.settings.biteRingX, ReelDB.settings.biteRingY = x - ux, y - uy
-        ns.PlaceBiteRing()
-    end)
+    Draggable(ring, "biteRingX", "biteRingY")
     ring.track = ring:CreateTexture(nil, "BACKGROUND")
     ring.track:SetAllPoints(); ring.track:SetTexture(TEXTURES .. "bite-ring")
     ring.track:SetVertexColor(0, 0, 0, 0.45)
@@ -168,10 +172,9 @@ local function BuildMarks()
     ring.notch = ring.top:CreateTexture(nil, "OVERLAY")
     ring.notch:SetColorTexture(1, 1, 1, 0.8)
     marks.ring = ring
-    ns.PlaceBiteRing()
     local line = CreateFrame("Frame", nil, marks)
-    line:SetSize(h * LINE_WIDTH, 4)
-    line:SetPoint("CENTER", UIParent, "CENTER", 0, -h * LINE_DOWN)
+    Draggable(line, "biteLineX", "biteLineY")
+    line:SetHitRectInsets(0, 0, -12, -12)   -- easier to grab than its 4 pixels
     line.track = line:CreateTexture(nil, "BACKGROUND")
     line.track:SetAllPoints(); line.track:SetColorTexture(0, 0, 0, 0.35)
     line.fill = line:CreateTexture(nil, "ARTWORK")
@@ -188,6 +191,7 @@ local function BuildMarks()
     end
     marks.line = line
     marks:SetAlpha(0)
+    ns.PlaceBiteRing()
 end
 
 -- The ring's size and place from the settings, and its tick where the quiet start ends.
@@ -198,6 +202,10 @@ local function PlaceNotch(lo, hi)
     ring.notch:ClearAllPoints()
     ring.notch:SetPoint("CENTER", ring, "CENTER", radius * math.sin(angle), radius * math.cos(angle))
     if ring.notch.SetRotation then ring.notch:SetRotation(-angle) end
+    local line = marks.line
+    local half = line:GetWidth() * lo / hi / 2
+    line.notches[1]:ClearAllPoints(); line.notches[1]:SetPoint("CENTER", line, "CENTER", -half, 0)
+    line.notches[2]:ClearAllPoints(); line.notches[2]:SetPoint("CENTER", line, "CENTER", half, 0)
 end
 
 function ns.PlaceBiteRing()
@@ -209,6 +217,10 @@ function ns.PlaceBiteRing()
     ring:ClearAllPoints()
     ring:SetPoint("CENTER", UIParent, "CENTER", s.biteRingX or 0, s.biteRingY or h * RING_UP)
     ring.notch:SetSize(2, size * 12 / 128)   -- a thin tick across the ring's band
+    local line = marks.line
+    line:SetSize(h * LINE_WIDTH * (s.biteLineScale or 100) / 100, 4)
+    line:ClearAllPoints()
+    line:SetPoint("CENTER", UIParent, "CENTER", s.biteLineX or 0, s.biteLineY or -h * LINE_DOWN)
     PlaceNotch(ns.BiteWindow())
 end
 
@@ -217,7 +229,7 @@ local previewing = false
 local function UpdateMarks(elapsed, start, lo, hi, t)
     local ringOn, lineOn = ns.BiteCue("ring"), ns.BiteCue("line")
     local live = start and t <= hi
-    local unlocked = not ReelDB.settings.biteRingLocked
+    local unlocked = not ReelDB.settings.biteRingLocked and (ringOn or lineOn)
     local want = ((live and (ringOn or lineOn)) or unlocked) and 1 or 0
     if want == 0 and marksAlpha == 0 then return end
     if not marks then BuildMarks() end
@@ -227,8 +239,8 @@ local function UpdateMarks(elapsed, start, lo, hi, t)
             previewing = true
             marksCast = nil
             marks:SetFrameStrata("HIGH")
-            marks.ring:EnableMouse(true)
-            marks.ring:Show(); marks.line:Hide()
+            marks.ring:EnableMouse(true); marks.line:EnableMouse(true)
+            marks.ring:SetShown(ringOn); marks.line:SetShown(lineOn)
             local lo, hi = ns.BiteWindow()
             local shown = { [marks.ring.cd or 0] = 0.6, [marks.ring.quiet or 0] = lo / hi }
             for cd, share in pairs(shown) do
@@ -240,11 +252,13 @@ local function UpdateMarks(elapsed, start, lo, hi, t)
                 end
             end
             PlaceNotch(lo, hi)
+            local w = marks.line:GetWidth()
+            marks.line.fill:SetWidth(w * 0.6); marks.line.quiet:SetWidth(w * lo / hi)
         end
     elseif previewing then
         previewing = false
         marks:SetFrameStrata("BACKGROUND")
-        marks.ring:EnableMouse(false)
+        marks.ring:EnableMouse(false); marks.line:EnableMouse(false)
     end
     if live then
         local quiet = t < lo
@@ -264,9 +278,6 @@ local function UpdateMarks(elapsed, start, lo, hi, t)
             -- the notches where the quiet start ends: clockwise from the top on the ring, either side
             -- of the middle on the line
             PlaceNotch(lo, hi)
-            local half = marks.line:GetWidth() * lo / hi / 2
-            marks.line.notches[1]:ClearAllPoints(); marks.line.notches[1]:SetPoint("CENTER", marks.line, "CENTER", -half, 0)
-            marks.line.notches[2]:ClearAllPoints(); marks.line.notches[2]:SetPoint("CENTER", marks.line, "CENTER", half, 0)
         end
         -- the blue sweep stops at the end of the quiet start: set it to exactly that point and pause
         -- it (without Pause in the client, it's hidden and the amber shows the whole way)
@@ -356,20 +367,23 @@ function ns.BiteCommand(arg)
     local s = ReelDB.settings
     if arg == "move" then
         s.biteRingLocked = not s.biteRingLocked
-        ns.Print(s.biteRingLocked and "Bite ring locked." or "Bite ring unlocked: drag it where you want it, then /reel bite move again to lock it.")
+        ns.Print(s.biteRingLocked and "Bite ring and line locked." or "Bite ring and line unlocked: drag them where you want them, then /reel bite move again to lock them.")
         return
     end
-    local size = arg:match("^size%s+(%d+)$")
-    if size then
-        s.biteRingScale = math.max(40, math.min(300, tonumber(size)))
+    local which, size = arg:match("^size%s+(%a+)%s+(%d+)$")
+    if not which then which, size = "ring", arg:match("^size%s+(%d+)$") end
+    if size and (which == "ring" or which == "line") then
+        local key = which == "ring" and "biteRingScale" or "biteLineScale"
+        s[key] = math.max(40, math.min(300, tonumber(size)))
         ns.PlaceBiteRing()
-        ns.Print(string.format("Bite ring size: %d%%.", s.biteRingScale))
+        ns.Print(string.format("Bite %s size: %d%%.", which, s[key]))
         return
     end
     if arg == "reset" then
         s.biteRingX, s.biteRingY, s.biteRingScale = nil, nil, 100
+        s.biteLineX, s.biteLineY, s.biteLineScale = nil, nil, 100
         ns.PlaceBiteRing()
-        ns.Print("Bite ring back in the middle, at 100%.")
+        ns.Print("Bite ring and line back in their places, at 100%.")
         return
     end
     if CUES[arg] then
@@ -385,6 +399,6 @@ function ns.BiteCommand(arg)
         list[#list + 1] = name .. " " .. (ns.BiteCue(name) and "on" or "off")
     end
     ns.Print("  " .. table.concat(list, ", ") .. ".  /reel bite <name> turns one on or off.")
-    ns.Print(string.format("  Ring: %s, %d%%.  /reel bite move, /reel bite size <40-300>, /reel bite reset.",
-        s.biteRingLocked and "locked" or "unlocked", s.biteRingScale or 100))
+    ns.Print(string.format("  Ring %d%%, line %d%%, %s.  /reel bite move, /reel bite size ring|line <40-300>, /reel bite reset.",
+        s.biteRingScale or 100, s.biteLineScale or 100, s.biteRingLocked and "locked" or "unlocked"))
 end

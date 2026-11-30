@@ -302,3 +302,39 @@ local function Blocked(event, addon, func)
 end
 ns.On("ADDON_ACTION_BLOCKED", function(addon, func) Blocked("ADDON_ACTION_BLOCKED", addon, func) end)
 ns.On("ADDON_ACTION_FORBIDDEN", function(addon, func) Blocked("ADDON_ACTION_FORBIDDEN", addon, func) end)
+
+-- Tooltips of things in the world (not units, items or our own frames), kept in ReelDB.worldTips
+-- (last 200, one per text and spot) with where the player stood: to learn whether R.E.E.L. can
+-- read a fishing pool's name ("School of Deviate Fish") when the mouse passes over it, as other
+-- fishing addons do. "secret" means the client hid the text from addons. Test, 2026-11-29.
+local function WorldTip(tt)
+    if not ReelDB then return end
+    local owner = tt.GetOwner and tt:GetOwner()
+    if owner and owner ~= UIParent and owner ~= WorldFrame then return end
+    if tt.GetUnit and tt:GetUnit() then return end
+    if tt.GetItem and tt:GetItem() then return end
+    local name = tt.GetName and tt:GetName()
+    local fs = name and _G[name .. "TextLeft1"]
+    local text = fs and fs:GetText()
+    local secret = issecretvalue and text ~= nil and issecretvalue(text) or false
+    if secret then text = "(secret)" end
+    if type(text) ~= "string" or text == "" then return end
+    local fs2 = _G[name .. "TextLeft2"]
+    local line2 = fs2 and fs2:IsShown() and fs2:GetText() or nil
+    if line2 and issecretvalue and issecretvalue(line2) then line2 = "(secret)" end
+    local map, x, y = ns.MapID(), ns.MapPosition()
+    ReelDB.worldTips = ReelDB.worldTips or {}
+    local list = ReelDB.worldTips
+    for _, e in ipairs(list) do
+        if e.text == text and e.map == map and (not x or not e.x or (math.abs(e.x - x) < 1 and math.abs(e.y - y) < 1)) then
+            e.n, e.last = e.n + 1, ns.Now()
+            return
+        end
+    end
+    list[#list + 1] = { t = ns.Now(), last = ns.Now(), n = 1, text = text, line2 = type(line2) == "string" and line2 or nil,
+        secret = secret, map = map, x = x, y = y, zone = GetRealZoneText(), sub = GetSubZoneText() }
+    while #list > 200 do table.remove(list, 1) end
+end
+if GameTooltip then
+    GameTooltip:HookScript("OnShow", function(tt) pcall(WorldTip, tt) end)
+end

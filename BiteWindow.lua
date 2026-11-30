@@ -20,7 +20,7 @@ ns.RegisterDefaults({
 })
 
 local KEEP = 100          -- waits remembered (ReelDB.biteWaits, for checking the timing; not used)
-local QUIET = 7           -- seconds after the cast before anything bites
+local QUIET = 6           -- seconds after the cast before anything bites (a catch at 6.9 s, 2026-11-30)
 local CAST = 27           -- seconds a cast lasts, when the channel doesn't say
 local TICK_FIRST = 1.0   -- seconds to the first tick after the reel roll
 local TICK_MIN = 0.04    -- the closest two ticks come

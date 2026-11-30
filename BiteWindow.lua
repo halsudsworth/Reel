@@ -18,7 +18,7 @@ local _, ns = ...
 
 ns.RegisterDefaults({
     biteBar = true, biteReel = true, biteTick = true, biteRing = true, biteLine = true,
-    biteOn = true, biteRingScale = 100, biteLineScale = 100,
+    biteOn = false, biteRingScale = 100, biteLineScale = 100, -- off until turned on (Bite window page)
     -- biteRingX, biteRingY, biteLineX, biteLineY: offsets from the screen's middle
 })
 

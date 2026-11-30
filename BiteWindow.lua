@@ -10,7 +10,7 @@
 --          end of the cast, lit once the countdown is in it (Bar.lua draws it, asking ns.BiteWindow)
 --   edges  the screen's edges warm a little once a bite can come
 --   reel   a soft reel roll as the quiet start ends
---   tick   a steady tick from then on, slowly quicker until the cast runs out
+--   tick   a steady tick from then on, quicker and quicker until the cast runs out
 
 local _, ns = ...
 
@@ -21,7 +21,8 @@ ns.RegisterDefaults({
 local KEEP = 100          -- waits remembered (ReelDB.biteWaits, for checking the timing; not used)
 local QUIET = 7           -- seconds after the cast before anything bites
 local CAST = 27           -- seconds a cast lasts, when the channel doesn't say
-local TICK_FIRST, TICK_LAST = 1.0, 0.35 -- seconds between ticks at the start and at the end
+local TICK_FIRST, TICK_LAST = 1.0, 0.2  -- seconds between ticks at the start and at the end
+local RAMP = 0.6 -- under 1: the ticks quicken early on and less towards the end
 local SOUNDS = "Interface\\AddOns\\Reel\\Sounds\\"
 local CUES = { bar = "biteBar", edges = "biteEdges", reel = "biteReel", tick = "biteTick" }
 
@@ -117,7 +118,7 @@ driver:SetScript("OnUpdate", function(_, elapsed)
     if inside and ns.BiteCue("tick") and GetTime() >= nextTick then
         Play("bite-tick.ogg")
         local share = math.min(1, (t - lo) / math.max(0.5, hi - lo))
-        nextTick = GetTime() + TICK_FIRST - (TICK_FIRST - TICK_LAST) * share
+        nextTick = GetTime() + TICK_FIRST - (TICK_FIRST - TICK_LAST) * share ^ RAMP
     end
     -- the edges fade in over half a second and out over a second
     local want = (inside and ns.BiteCue("edges")) and 1 or 0

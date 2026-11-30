@@ -8,7 +8,7 @@
 --
 --   bar    the R.E.E.L. bar: a band on the cast countdown from the end of the quiet start to the
 --          end of the cast, lit once the countdown is in it (Bar.lua draws it, asking ns.BiteWindow)
---   edges  the screen's edges come up softly, then warm on to full as the cast runs out
+--   edges  the screen's edges warm a little once a bite can come
 --   reel   a soft reel roll as the quiet start ends
 --   tick   ticks from then on like a dropped ball's bounces: each gap a set share of the one
 --          before, so they pile up faster and faster and run out with the cast
@@ -24,10 +24,7 @@ local QUIET = 7           -- seconds after the cast before anything bites
 local CAST = 27           -- seconds a cast lasts, when the channel doesn't say
 local TICK_FIRST = 1.0   -- seconds to the first tick after the reel roll
 local TICK_MIN = 0.04    -- the closest two ticks come
-local EDGE_START = 0.7   -- share of full the edges come up to as the quiet start ends
-local EDGE_RISE = 3      -- seconds they take to come up to it
-local EDGE_CURVE = 1.5   -- how the rest builds over the window: share of the window ^ this
-local EDGE_MAX = 0.35    -- the edges at their warmest
+local EDGE_FADE = 1.5     -- seconds the edges take to fade in
 local SOUNDS = "Interface\\AddOns\\Reel\\Sounds\\"
 local CUES = { bar = "biteBar", edges = "biteEdges", reel = "biteReel", tick = "biteTick" }
 
@@ -129,16 +126,11 @@ driver:SetScript("OnUpdate", function(_, elapsed)
         gap = math.max(TICK_MIN, gap * shrink)
         nextTick = GetTime() + gap
     end
-    -- the edges build with the ticks: they come up softly as the quiet start ends, then warm on
-    -- to full as the cast runs out; after the cast they fade over a second
-    local want = 0
-    if inside and ns.BiteCue("edges") then
-        local share = math.min(1, (t - lo) / math.max(0.5, hi - lo))
-        want = EDGE_START * math.min(1, (t - lo) / EDGE_RISE) + (1 - EDGE_START) * share ^ EDGE_CURVE
-    end
-    glow = want > glow and want or math.max(want, glow - elapsed)
+    -- the edges fade in over EDGE_FADE seconds and out over a second
+    local want = (inside and ns.BiteCue("edges")) and 1 or 0
+    glow = want > glow and math.min(want, glow + elapsed / EDGE_FADE) or math.max(want, glow - elapsed)
     if glow > 0 and not edges then BuildEdges() end
-    if edges then edges:SetAlpha(glow * EDGE_MAX) end
+    if edges then edges:SetAlpha(glow * 0.35) end
 end)
 
 -- /reel bite: the window and the switches. /reel bite bar|edges|reel|tick turns one on or off.

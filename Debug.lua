@@ -335,6 +335,47 @@ local function WorldTip(tt)
         secret = secret, map = map, x = x, y = y, zone = GetRealZoneText(), sub = GetSubZoneText() }
     while #list > 200 do table.remove(list, 1) end
 end
+-- Raw log, no filters (ReelDB.tipLog, last 60): every GameTooltip OnShow, and every change of its
+-- first line seen by a half-second check (a tooltip already open that only changes its text doesn't
+-- fire OnShow). For finding out why a pool's tooltip didn't reach worldTips (2026-11-29).
+local lastLine
+local function Safe(v)
+    if v == nil then return nil end
+    if issecretvalue and issecretvalue(v) then return "(secret)" end
+    return tostring(v)
+end
+local function TipLog(how)
+    if not ReelDB or not GameTooltip then return end
+    local fs = _G.GameTooltipTextLeft1
+    local text = fs and fs:GetText()
+    local owner = GameTooltip:GetOwner()
+    local unit = GameTooltip.GetUnit and select(2, GameTooltip:GetUnit())
+    local item = GameTooltip.GetItem and select(2, GameTooltip:GetItem())
+    local x, y = ns.MapPosition()
+    ReelDB.tipLog = ReelDB.tipLog or {}
+    local list = ReelDB.tipLog
+    list[#list + 1] = { t = ns.Now(), how = how, text = Safe(text),
+        owner = owner and Safe(owner.GetName and owner:GetName() or "(no name)") or nil,
+        unit = Safe(unit), item = Safe(item), x = x, y = y }
+    while #list > 60 do table.remove(list, 1) end
+end
 if GameTooltip then
-    GameTooltip:HookScript("OnShow", function(tt) pcall(WorldTip, tt) end)
+    GameTooltip:HookScript("OnShow", function(tt)
+        pcall(WorldTip, tt)
+        pcall(TipLog, "show")
+        local fs = _G.GameTooltipTextLeft1
+        lastLine = Safe(fs and fs:GetText())
+    end)
+    C_Timer.NewTicker(0.5, function()
+        pcall(function()
+            if not GameTooltip:IsShown() then lastLine = nil; return end
+            local fs = _G.GameTooltipTextLeft1
+            local text = Safe(fs and fs:GetText())
+            if text ~= lastLine then
+                lastLine = text
+                pcall(TipLog, "changed")
+                pcall(WorldTip, GameTooltip)
+            end
+        end)
+    end)
 end

@@ -59,4 +59,5 @@ EventArt.lua
 Event.lua
 Guild.lua
 Duel.lua
+BiteWindow.lua
 Options.lua

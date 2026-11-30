@@ -323,6 +323,7 @@ end
 local function HideItem(item)
     item.frame:Hide(); item.label:Hide(); item.value:Hide(); item.icon:Hide(); item.iconEdgeFrame:Hide()
     item.wash:Hide(); item.sep:Hide()
+    if item.biteBand then item.biteBand:Hide() end
     for _, p in ipairs(item.pips) do p:Hide() end
     for _, p in ipairs(item.mini) do p:Hide() end
 end
@@ -710,10 +711,40 @@ local function Wash(r, share)
     w:Show()
 end
 
+-- The bite window (BiteWindow.lua) on the cast countdown: a faint band where the wash's edge will
+-- be while your bites usually come, lit while the edge is in it. nil c hides it.
+local function BiteBand(r, c)
+    local item = r.item
+    local band = item.biteBand
+    if not c or layout.icons or not (ns.BiteWindow and ns.BiteCue and ns.BiteCue("bar")) then
+        if band then band:Hide() end
+        return
+    end
+    if not band then
+        band = inner:CreateTexture(nil, "ARTWORK", nil, 0)
+        band:SetColorTexture(C.amber2[1], C.amber2[2], C.amber2[3], 1)
+        item.biteBand = band
+    end
+    local lo, hi = ns.BiteWindow()
+    local dur = c.finish - c.start
+    if dur <= 0 then band:Hide(); return end
+    local x, width = r.washX or 0, r.washW or layout.width
+    local left = width * math.max(0, 1 - hi / dur)
+    local right = width * math.max(0, 1 - lo / dur)
+    if right - left < 2 then band:Hide(); return end
+    local t = GetTime() - c.start
+    band:SetAlpha((t >= lo and t <= hi) and 0.45 or 0.12)
+    band:ClearAllPoints()
+    band:SetPoint("TOPLEFT", inner, "TOPLEFT", x + left, r.washY)
+    band:SetSize(right - left, r.washH)
+    band:Show()
+end
+
 -- The cast countdown: the part of the cast still to run, from the channel's real times.
 FillCountdown = function(r)
     local c = r.info.countdown
     Wash(r, (c.finish - GetTime()) / (c.finish - c.start))
+    BiteBand(r, c)
 end
 
 -- Icons: the game's cooldown sweep over the skill icon (the fish during a catch), started only
@@ -1010,7 +1041,7 @@ function ns.UpdateBar()
             item.icon:Show()
         end
         if r == layout.rows[1] then
-            if info.countdown then FillCountdown(r) else Wash(r, nil) end
+            if info.countdown then FillCountdown(r) else Wash(r, nil); BiteBand(r, nil) end
         end
         local total = info.pips and math.min(info.pips[2] or 0, 20) or 0
         local have = info.pips and info.pips[1] or 0
@@ -1025,7 +1056,7 @@ function ns.UpdateBar()
     -- During a catch the row or cell runs the catch timer; Icons sweeps the skill icon (the fish).
     -- With Fishing off the bar, the first row or cell stands in.
     local skill = layout.rows[1]
-    if skill and caught then Wash(skill, (catch.ends - GetTime()) / CATCH_SECONDS) end
+    if skill and caught then Wash(skill, (catch.ends - GetTime()) / CATCH_SECONDS); BiteBand(skill, nil) end
     if icons and skill then
         local c = skill.info.countdown
         if caught then Sweep(skill, catch.ends - CATCH_SECONDS, CATCH_SECONDS)

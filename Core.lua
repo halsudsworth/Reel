@@ -451,6 +451,8 @@ SlashCmdList.REEL = function(msg)
     local duelArgs = msg:match("^[Dd][Uu][Ee][Ll]%s*(.*)$")
     if duelArgs then return ns.DuelCommand(duelArgs) end
     msg = msg:lower()
+    local biteArgs = msg:match("^bite%s*(.*)$")
+    if biteArgs and ns.BiteCommand then return ns.BiteCommand(biteArgs) end
     if msg == "reset" then
         ns.ConfirmReset()
     elseif msg == "debug" then

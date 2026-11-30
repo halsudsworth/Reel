@@ -10,7 +10,8 @@
 --          end of the cast, lit once the countdown is in it (Bar.lua draws it, asking ns.BiteWindow)
 --   edges  the screen's edges warm a little once a bite can come
 --   reel   a soft reel roll as the quiet start ends
---   tick   a steady tick from then on, quicker and quicker until the cast runs out
+--   tick   ticks from then on like a dropped ball's bounces: each gap a set share of the one
+--          before, so they pile up faster and faster and run out with the cast
 
 local _, ns = ...
 
@@ -21,8 +22,8 @@ ns.RegisterDefaults({
 local KEEP = 100          -- waits remembered (ReelDB.biteWaits, for checking the timing; not used)
 local QUIET = 7           -- seconds after the cast before anything bites
 local CAST = 27           -- seconds a cast lasts, when the channel doesn't say
-local TICK_FIRST, TICK_LAST = 1.0, 0.2  -- seconds between ticks at the start and at the end
-local RAMP = 0.6 -- under 1: the ticks quicken early on and less towards the end
+local TICK_FIRST = 1.0   -- seconds to the first tick after the reel roll
+local TICK_MIN = 0.04    -- the closest two ticks come
 local SOUNDS = "Interface\\AddOns\\Reel\\Sounds\\"
 local CUES = { bar = "biteBar", edges = "biteEdges", reel = "biteReel", tick = "biteTick" }
 
@@ -99,6 +100,7 @@ end
 -- Every frame while a cast is in the water: the edges' glow, the reel click and the ticks.
 local driver = CreateFrame("Frame")
 local reeled, nextTick, glow = false, 0, 0
+local gap, shrink = TICK_FIRST, 1
 driver:SetScript("OnUpdate", function(_, elapsed)
     if not ReelDB then return end
     local start = ns.BiteCast()
@@ -113,12 +115,15 @@ driver:SetScript("OnUpdate", function(_, elapsed)
     if inside and not reeled then
         reeled = true
         if ns.BiteCue("reel") then Play("bite-reel.ogg") end
-        nextTick = GetTime() + TICK_FIRST
+        -- the gaps add up to what's left of the cast: TICK_FIRST / (1 - shrink) = hi - t
+        gap = TICK_FIRST
+        shrink = math.max(0, 1 - TICK_FIRST / math.max(TICK_FIRST * 2, hi - t))
+        nextTick = GetTime() + gap
     end
     if inside and ns.BiteCue("tick") and GetTime() >= nextTick then
         Play("bite-tick.ogg")
-        local share = math.min(1, (t - lo) / math.max(0.5, hi - lo))
-        nextTick = GetTime() + TICK_FIRST - (TICK_FIRST - TICK_LAST) * share ^ RAMP
+        gap = math.max(TICK_MIN, gap * shrink)
+        nextTick = GetTime() + gap
     end
     -- the edges fade in over half a second and out over a second
     local want = (inside and ns.BiteCue("edges")) and 1 or 0

@@ -2,7 +2,7 @@
 -- time until the cast runs out. The same every cast (47 of the user's catches timed 2026-11-29:
 -- the first at 7.2 s, the rest spread to the end, none after 26.7 s; learning a window per
 -- player was tried and dropped, since the game sets the bite and a moving window made the
--- sound different every cast). Four cues, each on its own switch (/reel bite). A test build:
+-- sound different every cast). Six cues, each on its own switch (/reel bite). A test build:
 -- the switches are slash commands only, and the words are English only, until it's decided
 -- which cues stay.
 --
@@ -10,13 +10,16 @@
 --          end of the cast, lit once the countdown is in it (Bar.lua draws it, asking ns.BiteWindow)
 --   edges  the screen's edges swell softly with the slow ticks, then hold a steady glow
 --   reel   a soft reel roll as the quiet start ends
+--   ring   a ring a little above the screen's middle that fills like a clock hand over the window
+--   line   a thin line a little below the screen's middle that grows from its centre out over the
+--          window
 --   tick   ticks from then on like a dropped ball's bounces: each gap a set share of the one
 --          before, so they pile up faster and faster and run out with the cast
 
 local _, ns = ...
 
 ns.RegisterDefaults({
-    biteBar = true, biteEdges = true, biteReel = true, biteTick = true,
+    biteBar = true, biteEdges = false, biteReel = true, biteTick = true, biteRing = true, biteLine = true,
 })
 
 local KEEP = 100          -- waits remembered (ReelDB.biteWaits, for checking the timing; not used)
@@ -29,7 +32,8 @@ local EDGE_FADE = 0.45    -- seconds a pulse takes to fade
 local EDGE_SLOWEST = 0.4  -- the closest two pulses come (under 3 a second); past that the edges hold steady
 local EDGE_MAX = 0.45     -- the edges at their brightest (the screen's rim is 0.8 of this)
 local SOUNDS = "Interface\\AddOns\\Reel\\Sounds\\"
-local CUES = { bar = "biteBar", edges = "biteEdges", reel = "biteReel", tick = "biteTick" }
+local CUES = { bar = "biteBar", edges = "biteEdges", reel = "biteReel", tick = "biteTick", ring = "biteRing", line = "biteLine" }
+local TEXTURES = "Interface\\AddOns\\Reel\\Textures\\"
 
 local castAt      -- GetTime() of the cast now in the water
 local castLength = CAST
@@ -46,6 +50,11 @@ end
 
 -- The cast now in the water: its start (GetTime), or nil.
 function ns.BiteCast() return channeling and castAt or nil end
+
+ns.On("REEL_READY", function()
+    -- test: the screen edges off once, so the ring and line are seen on their own
+    if not ReelDB.biteEdgesOffOnce then ReelDB.biteEdgesOffOnce = true; ReelDB.settings.biteEdges = false end
+end)
 
 ns.On("REEL_CAST", function()
     castAt = GetTime()
@@ -99,6 +108,74 @@ end
 
 local function Play(file)
     if PlaySoundFile then pcall(PlaySoundFile, SOUNDS .. file, "SFX") end
+end
+
+-- Ring and line: steady marks in the middle of the screen that fill over the window. They sit at
+-- fixed places (the addon can't see where the bobber is) and never flash.
+local RING_SIZE = 0.1     -- the ring's width, as a share of the screen's height
+local RING_UP = 0.07      -- how far above the middle, as a share of the screen's height
+local LINE_WIDTH = 0.44   -- the line at full, as a share of the screen's height
+local LINE_DOWN = 0.07    -- how far below the middle
+local AMBER = { 0.95, 0.70, 0.29 }
+local marks
+local function BuildMarks()
+    marks = CreateFrame("Frame", nil, UIParent)
+    marks:SetAllPoints(UIParent)
+    marks:SetFrameStrata("BACKGROUND")
+    marks:SetIgnoreParentAlpha(true)
+    marks:EnableMouse(false)
+    local h = UIParent:GetHeight()
+    local ring = CreateFrame("Frame", nil, marks)
+    ring:SetSize(h * RING_SIZE, h * RING_SIZE)
+    ring:SetPoint("CENTER", UIParent, "CENTER", 0, h * RING_UP)
+    ring.track = ring:CreateTexture(nil, "BACKGROUND")
+    ring.track:SetAllPoints(); ring.track:SetTexture(TEXTURES .. "bite-ring")
+    ring.track:SetVertexColor(0, 0, 0, 0.45)
+    local ok, cd = pcall(CreateFrame, "Cooldown", nil, ring, "CooldownFrameTemplate")
+    if ok and cd then
+        cd:SetAllPoints()
+        if cd.SetSwipeTexture then cd:SetSwipeTexture(TEXTURES .. "bite-ring") end
+        if cd.SetSwipeColor then cd:SetSwipeColor(AMBER[1], AMBER[2], AMBER[3], 0.95) end
+        if cd.SetDrawEdge then cd:SetDrawEdge(false) end
+        if cd.SetDrawBling then cd:SetDrawBling(false) end
+        if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(true) end
+        if cd.SetReverse then cd:SetReverse(true) end
+        ring.cd = cd
+    end
+    marks.ring = ring
+    local line = CreateFrame("Frame", nil, marks)
+    line:SetSize(h * LINE_WIDTH, 4)
+    line:SetPoint("CENTER", UIParent, "CENTER", 0, -h * LINE_DOWN)
+    line.track = line:CreateTexture(nil, "BACKGROUND")
+    line.track:SetAllPoints(); line.track:SetColorTexture(0, 0, 0, 0.35)
+    line.fill = line:CreateTexture(nil, "ARTWORK")
+    line.fill:SetPoint("CENTER"); line.fill:SetHeight(4)
+    line.fill:SetColorTexture(AMBER[1], AMBER[2], AMBER[3], 0.95)
+    marks.line = line
+    marks:SetAlpha(0)
+end
+
+local marksCast, marksAlpha = nil, 0
+local function UpdateMarks(elapsed, start, inside, lo, hi, t)
+    local ringOn, lineOn = ns.BiteCue("ring"), ns.BiteCue("line")
+    local want = (inside and (ringOn or lineOn)) and 1 or 0
+    if want == 0 and marksAlpha == 0 then return end
+    if not marks then BuildMarks() end
+    if inside then
+        marks.ring:SetShown(ringOn)
+        marks.line:SetShown(lineOn)
+        if ringOn and marks.ring.cd and marksCast ~= start then
+            marksCast = start
+            marks.ring.cd:SetCooldown(start + lo, hi - lo)
+        end
+        if lineOn then
+            local share = math.min(1, math.max(0, (t - lo) / math.max(0.5, hi - lo)))
+            marks.line.fill:SetWidth(math.max(1, marks.line:GetWidth() * share))
+        end
+    end
+    -- in over a third of a second, out over a second
+    marksAlpha = want > marksAlpha and math.min(1, marksAlpha + elapsed * 3) or math.max(0, marksAlpha - elapsed)
+    marks:SetAlpha(marksAlpha)
 end
 
 -- Every frame while a cast is in the water: the edges' glow, the reel click and the ticks.
@@ -158,9 +235,10 @@ driver:SetScript("OnUpdate", function(_, elapsed)
     else glow = math.max(0, glow - elapsed) end
     if glow > 0 and not edges then BuildEdges() end
     if edges then edges:SetAlpha(glow * EDGE_MAX) end
+    UpdateMarks(elapsed, start, inside, lo, hi, t)
 end)
 
--- /reel bite: the window and the switches. /reel bite bar|edges|reel|tick turns one on or off.
+-- /reel bite: the window and the switches. /reel bite bar|ring|line|edges|reel|tick turns one on or off.
 function ns.BiteCommand(arg)
     arg = strtrim(arg or "")
     local s = ReelDB.settings
@@ -173,7 +251,7 @@ function ns.BiteCommand(arg)
     local n = ReelDB.biteWaits and #ReelDB.biteWaits or 0
     ns.Print(string.format("Bite window: from %d seconds after the cast to its end (%d catches timed).", QUIET, n))
     local list = {}
-    for _, name in ipairs({ "bar", "edges", "reel", "tick" }) do
+    for _, name in ipairs({ "bar", "ring", "line", "edges", "reel", "tick" }) do
         list[#list + 1] = name .. " " .. (ns.BiteCue(name) and "on" or "off")
     end
     ns.Print("  " .. table.concat(list, ", ") .. ".  /reel bite <name> turns one on or off.")

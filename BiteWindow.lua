@@ -8,7 +8,7 @@
 --
 --   bar    the R.E.E.L. bar: a band on the cast countdown from the end of the quiet start to the
 --          end of the cast, lit once the countdown is in it (Bar.lua draws it, asking ns.BiteWindow)
---   edges  the screen's edges warm a little once a bite can come
+--   edges  the screen's edges flash softly on each tick
 --   reel   a soft reel roll as the quiet start ends
 --   tick   ticks from then on like a dropped ball's bounces: each gap a set share of the one
 --          before, so they pile up faster and faster and run out with the cast
@@ -24,8 +24,8 @@ local QUIET = 7           -- seconds after the cast before anything bites
 local CAST = 27           -- seconds a cast lasts, when the channel doesn't say
 local TICK_FIRST = 1.0   -- seconds to the first tick after the reel roll
 local TICK_MIN = 0.04    -- the closest two ticks come
-local EDGE_FADE = 1.5     -- seconds the edges take to fade in
-local EDGE_MAX = 0.7      -- the edges at full (the screen's rim is 0.8 of this)
+local EDGE_FADE = 0.35    -- seconds a flash takes to fade out
+local EDGE_MAX = 0.6      -- a flash at its brightest (the screen's rim is 0.8 of this)
 local SOUNDS = "Interface\\AddOns\\Reel\\Sounds\\"
 local CUES = { bar = "biteBar", edges = "biteEdges", reel = "biteReel", tick = "biteTick" }
 
@@ -122,14 +122,15 @@ driver:SetScript("OnUpdate", function(_, elapsed)
         shrink = math.max(0, 1 - TICK_FIRST / math.max(TICK_FIRST * 2, hi - t))
         nextTick = GetTime() + gap
     end
-    if inside and ns.BiteCue("tick") and GetTime() >= nextTick then
-        Play("bite-tick.ogg")
-        gap = math.max(TICK_MIN, gap * shrink)
-        nextTick = GetTime() + gap
-    end
-    -- the edges fade in over EDGE_FADE seconds and out over a second
-    local want = (inside and ns.BiteCue("edges")) and 1 or 0
-    glow = want > glow and math.min(want, glow + elapsed / EDGE_FADE) or math.max(want, glow - elapsed)
+    local beat = false
+    if inside and GetTime() >= nextTick then
+        beat = true
+        if ns.BiteCue("tick") then Play("bite-tick.ogg") end
+        gap = math.max(TICK_MIN, gap *     -- the edges flash on each tick and fade before the next, so the quickening shows as well as
+    -- sounds; as the ticks crowd together at the end the flashes run into one glow
+    if beat and ns.BiteCue("edges") then glow = 1 end
+    glow = math.max(0, glow - elapsed / EDGE_FADE)
+sed / EDGE_FADE) or math.max(want, glow - elapsed)
     if glow > 0 and not edges then BuildEdges() end
     if edges then edges:SetAlpha(glow * EDGE_MAX) end
 end)

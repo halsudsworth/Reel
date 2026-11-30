@@ -25,6 +25,7 @@ local CAST = 27           -- seconds a cast lasts, when the channel doesn't say
 local TICK_FIRST = 1.0   -- seconds to the first tick after the reel roll
 local TICK_MIN = 0.04    -- the closest two ticks come
 local EDGE_FADE = 1.5     -- seconds the edges take to fade in
+local EDGE_MAX = 0.7      -- the edges at full (the screen's rim is 0.8 of this)
 local SOUNDS = "Interface\\AddOns\\Reel\\Sounds\\"
 local CUES = { bar = "biteBar", edges = "biteEdges", reel = "biteReel", tick = "biteTick" }
 
@@ -86,10 +87,10 @@ local function BuildEdges()
             t:SetGradient(orient, CreateColor(0.95, 0.70, 0.29, fromA), CreateColor(0.95, 0.70, 0.29, toA))
         end
     end
-    Side("TOPLEFT", "TOPRIGHT", nil, size, "VERTICAL", 0, 0.5)
-    Side("BOTTOMLEFT", "BOTTOMRIGHT", nil, size, "VERTICAL", 0.5, 0)
-    Side("TOPLEFT", "BOTTOMLEFT", size, nil, "HORIZONTAL", 0.5, 0)
-    Side("TOPRIGHT", "BOTTOMRIGHT", size, nil, "HORIZONTAL", 0, 0.5)
+    Side("TOPLEFT", "TOPRIGHT", nil, size, "VERTICAL", 0, 0.8)
+    Side("BOTTOMLEFT", "BOTTOMRIGHT", nil, size, "VERTICAL", 0.8, 0)
+    Side("TOPLEFT", "BOTTOMLEFT", size, nil, "HORIZONTAL", 0.8, 0)
+    Side("TOPRIGHT", "BOTTOMRIGHT", size, nil, "HORIZONTAL", 0, 0.8)
     edges:SetAlpha(0)
     edges:Show()
 end
@@ -130,36 +131,7 @@ driver:SetScript("OnUpdate", function(_, elapsed)
     local want = (inside and ns.BiteCue("edges")) and 1 or 0
     glow = want > glow and math.min(want, glow + elapsed / EDGE_FADE) or math.max(want, glow - elapsed)
     if glow > 0 and not edges then BuildEdges() end
-    if edges then edges:SetAlpha(glow * 0.35) end
-    -- test: what the edges were doing at their brightest this cast (ReelDB.biteEdgeCheck)
-    if start then
-        local c = ReelDB.biteEdgeCheck
-        if not c or c.cast ~= start then
-            c = { cast = start, insideSeen = false, maxGlow = 0, cue = ns.BiteCue("edges") }
-            ReelDB.biteEdgeCheck = c
-        end
-        if inside then c.insideSeen = true end
-        if glow >= c.maxGlow then
-            c.maxGlow = glow
-            c.t = t
-            c.built = edges and true or false
-            if edges then
-                c.alpha = edges:GetAlpha()
-                c.effective = edges.GetEffectiveAlpha and edges:GetEffectiveAlpha()
-                c.shown, c.visible = edges:IsShown(), edges:IsVisible()
-                c.w, c.h = edges:GetWidth(), edges:GetHeight()
-                c.strata, c.level = edges:GetFrameStrata(), edges:GetFrameLevel()
-                c.regions = select("#", edges:GetRegions())
-                local r = edges:GetRegions()
-                if r then
-                    c.texShown, c.texW, c.texH = r:IsShown(), r:GetWidth(), r:GetHeight()
-                    c.texAlpha = r:GetAlpha()
-                    local cr, cg, cb, ca = r:GetVertexColor()
-                    c.texColor = string.format("%.2f %.2f %.2f %.2f", cr or -1, cg or -1, cb or -1, ca or -1)
-                end
-            end
-        end
-    end
+    if edges then edges:SetAlpha(glow * EDGE_MAX) end
 end)
 
 -- /reel bite: the window and the switches. /reel bite bar|edges|reel|tick turns one on or off.

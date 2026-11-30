@@ -10,9 +10,10 @@
 --          end of the cast, lit once the countdown is in it (Bar.lua draws it, asking ns.BiteWindow)
 --   edges  the screen's edges swell softly with the slow ticks, then hold a steady glow
 --   reel   a soft reel roll as the quiet start ends
---   ring   a ring a little above the screen's middle that fills like a clock hand over the window
+--   ring   a ring a little above the screen's middle that fills like a clock hand over the cast,
+--          slate blue through the quiet start and amber after
 --   line   a thin line a little below the screen's middle that grows from its centre out over the
---          window
+--          cast, slate blue in the middle for the quiet start and amber beyond
 --   tick   ticks from then on like a dropped ball's bounces: each gap a set share of the one
 --          before, so they pile up faster and faster and run out with the cast
 
@@ -110,13 +111,15 @@ local function Play(file)
     if PlaySoundFile then pcall(PlaySoundFile, SOUNDS .. file, "SFX") end
 end
 
--- Ring and line: steady marks in the middle of the screen that fill over the window. They sit at
--- fixed places (the addon can't see where the bobber is) and never flash.
+-- Ring and line: steady marks in the middle of the screen that fill over the whole cast, slate blue
+-- through the quiet start (nothing bites yet) and amber from then on, with a notch where the quiet
+-- start ends. They sit at fixed places (the addon can't see where the bobber is) and never flash.
 local RING_SIZE = 0.1     -- the ring's width, as a share of the screen's height
 local RING_UP = 0.07      -- how far above the middle, as a share of the screen's height
 local LINE_WIDTH = 0.44   -- the line at full, as a share of the screen's height
 local LINE_DOWN = 0.07    -- how far below the middle
 local AMBER = { 0.95, 0.70, 0.29 }
+local QUIET_COLOR = { 0.45, 0.60, 0.72 }
 local marks
 local function BuildMarks()
     marks = CreateFrame("Frame", nil, UIParent)
@@ -142,6 +145,10 @@ local function BuildMarks()
         if cd.SetReverse then cd:SetReverse(true) end
         ring.cd = cd
     end
+    -- the notch where the quiet start ends, on the ring's track (placed each cast)
+    ring.notch = ring:CreateTexture(nil, "OVERLAY")
+    ring.notch:SetSize(h * RING_SIZE * 0.1, h * RING_SIZE * 0.1)
+    ring.notch:SetColorTexture(1, 1, 1, 0.8)
     marks.ring = ring
     local line = CreateFrame("Frame", nil, marks)
     line:SetSize(h * LINE_WIDTH, 4)
@@ -151,27 +158,53 @@ local function BuildMarks()
     line.fill = line:CreateTexture(nil, "ARTWORK")
     line.fill:SetPoint("CENTER"); line.fill:SetHeight(4)
     line.fill:SetColorTexture(AMBER[1], AMBER[2], AMBER[3], 0.95)
+    line.quiet = line:CreateTexture(nil, "OVERLAY")
+    line.quiet:SetPoint("CENTER"); line.quiet:SetHeight(4)
+    line.quiet:SetColorTexture(QUIET_COLOR[1], QUIET_COLOR[2], QUIET_COLOR[3], 0.95)
+    line.notches = {}
+    for i = 1, 2 do
+        local n = line:CreateTexture(nil, "OVERLAY")
+        n:SetSize(2, 12); n:SetColorTexture(1, 1, 1, 0.8)
+        line.notches[i] = n
+    end
     marks.line = line
     marks:SetAlpha(0)
 end
 
-local marksCast, marksAlpha = nil, 0
-local function UpdateMarks(elapsed, start, inside, lo, hi, t)
+local marksCast, marksAlpha, marksQuiet = nil, 0, nil
+local function UpdateMarks(elapsed, start, lo, hi, t)
     local ringOn, lineOn = ns.BiteCue("ring"), ns.BiteCue("line")
-    local want = (inside and (ringOn or lineOn)) and 1 or 0
+    local live = start and t <= hi
+    local want = (live and (ringOn or lineOn)) and 1 or 0
     if want == 0 and marksAlpha == 0 then return end
     if not marks then BuildMarks() end
-    if inside then
+    if live then
+        local quiet = t < lo
         marks.ring:SetShown(ringOn)
         marks.line:SetShown(lineOn)
-        if ringOn and marks.ring.cd and marksCast ~= start then
-            marksCast = start
-            marks.ring.cd:SetCooldown(start + lo, hi - lo)
+        if marksCast ~= start then
+            marksCast, marksQuiet = start, nil
+            if marks.ring.cd then marks.ring.cd:SetCooldown(start, hi) end
+            -- the notches where the quiet start ends: clockwise from the top on the ring, either side
+            -- of the middle on the line
+            local angle = 2 * math.pi * lo / hi
+            local radius = marks.ring:GetWidth() * 57 / 128
+            marks.ring.notch:ClearAllPoints()
+            marks.ring.notch:SetPoint("CENTER", marks.ring, "CENTER", radius * math.sin(angle), radius * math.cos(angle))
+            local half = marks.line:GetWidth() * lo / hi / 2
+            marks.line.notches[1]:ClearAllPoints(); marks.line.notches[1]:SetPoint("CENTER", marks.line, "CENTER", -half, 0)
+            marks.line.notches[2]:ClearAllPoints(); marks.line.notches[2]:SetPoint("CENTER", marks.line, "CENTER", half, 0)
         end
-        if lineOn then
-            local share = math.min(1, math.max(0, (t - lo) / math.max(0.5, hi - lo)))
-            marks.line.fill:SetWidth(math.max(1, marks.line:GetWidth() * share))
+        -- the ring's swipe is one colour: slate blue through the quiet start, all amber after
+        if marks.ring.cd and marks.ring.cd.SetSwipeColor and marksQuiet ~= quiet then
+            marksQuiet = quiet
+            local c = quiet and QUIET_COLOR or AMBER
+            marks.ring.cd:SetSwipeColor(c[1], c[2], c[3], 0.95)
         end
+        -- the line keeps both: slate blue in the middle for the quiet start, amber beyond
+        local w = marks.line:GetWidth()
+        marks.line.fill:SetWidth(math.max(1, w * math.min(1, t / hi)))
+        marks.line.quiet:SetWidth(math.max(1, w * math.min(t, lo) / hi))
     end
     -- in over a third of a second, out over a second
     marksAlpha = want > marksAlpha and math.min(1, marksAlpha + elapsed * 3) or math.max(0, marksAlpha - elapsed)
@@ -235,7 +268,7 @@ driver:SetScript("OnUpdate", function(_, elapsed)
     else glow = math.max(0, glow - elapsed) end
     if glow > 0 and not edges then BuildEdges() end
     if edges then edges:SetAlpha(glow * EDGE_MAX) end
-    UpdateMarks(elapsed, start, inside, lo, hi, t)
+    UpdateMarks(elapsed, start, lo, hi, t)
 end)
 
 -- /reel bite: the window and the switches. /reel bite bar|ring|line|edges|reel|tick turns one on or off.

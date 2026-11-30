@@ -19,7 +19,7 @@ local _, ns = ...
 
 ns.RegisterDefaults({
     biteBar = true, biteEdges = false, biteReel = true, biteTick = true, biteRing = true, biteLine = true,
-    biteRingLocked = true, biteRingScale = 100, biteLineScale = 100,
+    biteOn = true, biteRingScale = 100, biteLineScale = 100,
     -- biteRingX, biteRingY, biteLineX, biteLineY: offsets from the screen's middle
 })
 
@@ -45,7 +45,7 @@ function ns.BiteWindow()
 end
 
 function ns.BiteCue(name)
-    return ReelDB and ReelDB.settings[CUES[name]] and true or false
+    return ReelDB and ReelDB.settings.biteOn and ReelDB.settings[CUES[name]] and true or false
 end
 
 -- The cast now in the water: its start (GetTime), or nil.
@@ -117,8 +117,8 @@ local function BuildMarks()
     marks:SetIgnoreParentAlpha(true)
     marks:EnableMouse(false)
     local h = UIParent:GetHeight()
-    -- each mark is dragged into place while unlocked (the Bite window page)
-    local function Draggable(f, xKey, yKey)
+    -- each mark is dragged into place and sized with the wheel while moving (Move ring and line)
+    local function Draggable(f, xKey, yKey, scaleKey)
         f:SetMovable(true)
         f:SetClampedToScreen(true)
         f:RegisterForDrag("LeftButton")
@@ -130,9 +130,15 @@ local function BuildMarks()
             ReelDB.settings[xKey], ReelDB.settings[yKey] = x - ux, y - uy
             ns.PlaceBiteRing()
         end)
+        -- the mouse wheel over it sizes it, 10% a notch
+        f:SetScript("OnMouseWheel", function(_, delta)
+            local s = ReelDB.settings
+            s[scaleKey] = math.max(40, math.min(300, (s[scaleKey] or 100) + 10 * delta))
+            ns.PlaceBiteRing()
+        end)
     end
     local ring = CreateFrame("Frame", nil, marks)
-    Draggable(ring, "biteRingX", "biteRingY")
+    Draggable(ring, "biteRingX", "biteRingY", "biteRingScale")
     ring.track = ring:CreateTexture(nil, "BACKGROUND")
     ring.track:SetAllPoints(); ring.track:SetTexture(TEXTURES .. "bite-ring")
     ring.track:SetVertexColor(0, 0, 0, 0.45)
@@ -160,7 +166,7 @@ local function BuildMarks()
     ring.notch:SetColorTexture(1, 1, 1, 0.8)
     marks.ring = ring
     local line = CreateFrame("Frame", nil, marks)
-    Draggable(line, "biteLineX", "biteLineY")
+    Draggable(line, "biteLineX", "biteLineY", "biteLineScale")
     line:SetHitRectInsets(0, 0, -12, -12)   -- easier to grab than its 4 pixels
     line.track = line:CreateTexture(nil, "BACKGROUND")
     line.track:SetAllPoints(); line.track:SetColorTexture(0, 0, 0, 0.35)
@@ -177,6 +183,13 @@ local function BuildMarks()
         line.notches[i] = n
     end
     marks.line = line
+    -- while moving: what to do, above the ring, and Done under it
+    marks.hint = marks:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    marks.hint:SetPoint("BOTTOM", ring, "TOP", 0, 12)
+    marks.hint:SetText(ns.L["Drag the ring and line where you want them. Scroll over one to resize it."])
+    marks.done = ns.W.Button(marks, ns.L["Done"], 90, function() ns.MoveBiteMarks(false) end)
+    marks.done:SetPoint("TOP", ring, "BOTTOM", 0, -12)
+    marks.hint:Hide(); marks.done:Hide()
     marks:SetAlpha(0)
     ns.PlaceBiteRing()
 end
@@ -212,22 +225,34 @@ function ns.PlaceBiteRing()
 end
 
 local marksCast, marksAlpha, quietStopped = nil, 0, false
-local previewing = false
+local previewing, moving = false, false
+
+-- Moving the ring and line: Options closes so the screen is clear; Done brings the page back.
+function ns.MoveBiteMarks(on)
+    moving = on
+    if on then
+        if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel) end
+    else
+        ns.OpenOptions("Bite window")
+    end
+end
 local function UpdateMarks(elapsed, start, lo, hi, t)
     local ringOn, lineOn = ns.BiteCue("ring"), ns.BiteCue("line")
     local live = start and t <= hi
-    local unlocked = not ReelDB.settings.biteRingLocked and (ringOn or lineOn) and (ns.OptionsShown() or ns.WindowShown())
+    local unlocked = moving and (ringOn or lineOn)
+    if moving and not unlocked then moving = false end
     local want = ((live and (ringOn or lineOn)) or unlocked) and 1 or 0
     if want == 0 and marksAlpha == 0 then return end
     if not marks then BuildMarks() end
-    -- unlocked, with this page or the R.E.E.L. window open: the marks stand still, part filled, above
-    -- other frames, to be dragged into place
+    -- moving: the marks stand still, part filled, above other frames, to be dragged into place
     if unlocked and not live then
         if not previewing then
             previewing = true
             marksCast = nil
             marks:SetFrameStrata("HIGH")
             marks.ring:EnableMouse(true); marks.line:EnableMouse(true)
+            marks.ring:EnableMouseWheel(true); marks.line:EnableMouseWheel(true)
+            marks.hint:Show(); marks.done:Show()
             marks.ring:SetShown(ringOn); marks.line:SetShown(lineOn)
             local lo, hi = ns.BiteWindow()
             local shown = { [marks.ring.cd or 0] = 0.6, [marks.ring.quiet or 0] = lo / hi }
@@ -247,6 +272,8 @@ local function UpdateMarks(elapsed, start, lo, hi, t)
         previewing = false
         marks:SetFrameStrata("BACKGROUND")
         marks.ring:EnableMouse(false); marks.line:EnableMouse(false)
+        marks.ring:EnableMouseWheel(false); marks.line:EnableMouseWheel(false)
+        marks.hint:Hide(); marks.done:Hide()
     end
     if live then
         local quiet = t < lo
@@ -354,67 +381,76 @@ function ns.BiteCommand()
     ns.OpenOptions("Bite window")
 end
 
--- The Bite window page in Options: each cue's switch, then the ring and line's lock, sizes and reset.
+-- The Bite window page in Options: one switch for it all, the cues by where they show, then moving,
+-- sizing and resetting the ring and line.
 ns.RegisterPage({
     name = "Bite window",
     order = 16,
     build = function(panel)
         local s = ReelDB.settings
-        local controls = {}
         local L, W = ns.L, ns.W
+        local cues, others = {}, {}
 
-        local note = W.Note(panel, string.format(L["No fish bites in the first %d seconds of a cast. After that one can bite any time until the cast runs out. Show that stretch with:"], QUIET), ns.CONTENT_WIDTH - 4)
-        note:SetPoint("TOPLEFT", 0, 0)
-
-        local above = note
-        local function Cue(name, text, gap, x)
-            local cb = W.Checkbox(panel, text,
-                function() return ns.BiteCue(name) end,
-                function(v)
-                    s[CUES[name]] = v
-                    if ns.UpdateBar then ns.UpdateBar() end
-                end)
-            cb:SetPoint("TOPLEFT", above, "BOTTOMLEFT", x or 0, gap or -2)
-            controls[#controls + 1] = cb
-            above = cb
-            return cb
+        local function Refresh()
+            for _, c in ipairs(others) do c.Refresh() end
+            for _, c in ipairs(cues) do c.Refresh(); c:SetActive(s.biteOn) end
         end
-        Cue("ring", L["Ring that fills over the cast"], -8)
-        Cue("line", L["Line that grows over the cast"])
+
+        local on = W.Checkbox(panel, L["Show the bite window"],
+            function() return s.biteOn end,
+            function(v) s.biteOn = v; if ns.UpdateBar then ns.UpdateBar() end; Refresh() end)
+        on:SetPoint("TOPLEFT")
+        others[#others + 1] = on
+        local note = W.Note(panel, string.format(L["No fish bites in the first %d seconds of a cast. After that one can bite any time until the cast runs out."], QUIET), ns.CONTENT_WIDTH - 30)
+        note:SetPoint("TOPLEFT", on, "BOTTOMLEFT", 26, 0)
+
+        local above, aboveX = note, -26
+        local function Head(text)
+            local h = W.Text(panel, 13, W.C.amber2)
+            h:SetText(text)
+            h:SetPoint("TOPLEFT", above, "BOTTOMLEFT", aboveX, -16)
+            above, aboveX = h, 0
+        end
+        local function Cue(name, text)
+            local cb = W.Checkbox(panel, text,
+                function() return s[CUES[name]] end,
+                function(v) s[CUES[name]] = v; if ns.UpdateBar then ns.UpdateBar() end end)
+            cb:SetPoint("TOPLEFT", above, "BOTTOMLEFT", aboveX, -4)
+            cues[#cues + 1] = cb
+            above, aboveX = cb, 0
+        end
+        Head(L["On screen"])
+        Cue("ring", L["Ring"])
+        Cue("line", L["Line"])
         local colours = W.Note(panel, L["Blue while nothing can bite yet, amber once a fish can."], ns.CONTENT_WIDTH - 30)
         colours:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 26, 0)
-        above = colours
-        Cue("reel", L["Reel click as bites can start"], -6, -26)
-        Cue("tick", L["Ticks that quicken to the end"])
-        Cue("bar", L["Band on the fishing bar's countdown"])
+        above, aboveX = colours, -26
         Cue("edges", L["Glow at the screen's edges"])
+        Head(L["Sounds"])
+        Cue("reel", L["Reel click when bites can start"])
+        Cue("tick", L["Ticks that speed up until the cast ends"])
+        Head(L["Fishing bar"])
+        Cue("bar", L["Band on the cast countdown"])
 
-        local locked = W.Checkbox(panel, L["Lock ring and line"],
-            function() return s.biteRingLocked end,
-            function(v) s.biteRingLocked = v end)
-        locked:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -16)
-        W.Tip(locked, L["While unlocked, the ring and line stay visible with this page or the R.E.E.L. window open so you can drag them into place."])
-        controls[#controls + 1] = locked
-
-        local ringSize = W.Slider(panel, L["Ring size"], 40, 300, 10, "%",
-            function() return s.biteRingScale or 100 end,
-            function(v) s.biteRingScale = v; ns.PlaceBiteRing() end)
-        local lineSize = W.Slider(panel, L["Line size"], 40, 300, 10, "%",
-            function() return s.biteLineScale or 100 end,
-            function(v) s.biteLineScale = v; ns.PlaceBiteRing() end)
-        ringSize:SetPoint("TOPLEFT", locked, "BOTTOMLEFT", W.Room(80, ringSize, lineSize), -14)
-        lineSize:SetPoint("TOPLEFT", ringSize, "BOTTOMLEFT", 0, -22)
-        controls[#controls + 1] = ringSize
-        controls[#controls + 1] = lineSize
-
-        local function Refresh() for _, c in ipairs(controls) do c.Refresh() end end
+        local move = W.Button(panel, L["Move ring and line"], 150, function() ns.MoveBiteMarks(true) end)
+        move:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -20)
         local reset = W.Button(panel, L["Reset ring and line"], 150, function()
             s.biteRingX, s.biteRingY, s.biteRingScale = nil, nil, 100
             s.biteLineX, s.biteLineY, s.biteLineScale = nil, nil, 100
             ns.PlaceBiteRing()
             Refresh()
         end)
-        reset:SetPoint("TOPLEFT", locked, "BOTTOMLEFT", 0, -78)
+        reset:SetPoint("TOPLEFT", move, "BOTTOMLEFT", 0, -8)
+        local ringSize = W.Slider(panel, L["Ring size"], 40, 300, 10, "%",
+            function() return s.biteRingScale or 100 end,
+            function(v) s.biteRingScale = v; ns.PlaceBiteRing() end)
+        local lineSize = W.Slider(panel, L["Line size"], 40, 300, 10, "%",
+            function() return s.biteLineScale or 100 end,
+            function(v) s.biteLineScale = v; ns.PlaceBiteRing() end)
+        ringSize:SetPoint("TOPLEFT", reset, "BOTTOMLEFT", W.Room(80, ringSize, lineSize), -18)
+        lineSize:SetPoint("TOPLEFT", ringSize, "BOTTOMLEFT", 0, -22)
+        others[#others + 1] = ringSize
+        others[#others + 1] = lineSize
 
         return Refresh
     end,

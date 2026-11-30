@@ -1,10 +1,8 @@
 -- The bite window: nothing bites in the first QUIET seconds of a cast, then a bite can come any
--- time until the cast runs out. The same every cast (47 of the user's catches timed 2026-11-29:
--- the first at 7.2 s, the rest spread to the end, none after 26.7 s; learning a window per
--- player was tried and dropped, since the game sets the bite and a moving window made the
--- sound different every cast). Six cues, each on its own switch (/reel bite). A test build:
--- the switches are slash commands only, and the words are English only, until it's decided
--- which cues stay.
+-- time until the cast runs out. The same every cast (the user's catches timed 2026-11-29/30: none
+-- before 6.9 s, the rest spread to the end; learning a window per player was tried and dropped,
+-- since the game sets the bite and a moving window made the sound different every cast). Six
+-- cues, each switched on the Bite window page in Options (/reel bite opens it).
 --
 --   bar    the R.E.E.L. bar: a band on the cast countdown from the end of the quiet start to the
 --          end of the cast, lit once the countdown is in it (Bar.lua draws it, asking ns.BiteWindow)
@@ -119,7 +117,7 @@ local function BuildMarks()
     marks:SetIgnoreParentAlpha(true)
     marks:EnableMouse(false)
     local h = UIParent:GetHeight()
-    -- each mark is dragged into place while unlocked (/reel bite move)
+    -- each mark is dragged into place while unlocked (the Bite window page)
     local function Draggable(f, xKey, yKey)
         f:SetMovable(true)
         f:SetClampedToScreen(true)
@@ -218,11 +216,12 @@ local previewing = false
 local function UpdateMarks(elapsed, start, lo, hi, t)
     local ringOn, lineOn = ns.BiteCue("ring"), ns.BiteCue("line")
     local live = start and t <= hi
-    local unlocked = not ReelDB.settings.biteRingLocked and (ringOn or lineOn)
+    local unlocked = not ReelDB.settings.biteRingLocked and (ringOn or lineOn) and (ns.OptionsShown() or ns.WindowShown())
     local want = ((live and (ringOn or lineOn)) or unlocked) and 1 or 0
     if want == 0 and marksAlpha == 0 then return end
     if not marks then BuildMarks() end
-    -- unlocked: the ring stands still, part filled, above other frames, to be dragged into place
+    -- unlocked, with this page or the R.E.E.L. window open: the marks stand still, part filled, above
+    -- other frames, to be dragged into place
     if unlocked and not live then
         if not previewing then
             previewing = true
@@ -350,45 +349,73 @@ driver:SetScript("OnUpdate", function(_, elapsed)
     UpdateMarks(elapsed, start, lo, hi, t)
 end)
 
--- /reel bite: the window and the switches. /reel bite bar|ring|line|edges|reel|tick turns one on or off.
-function ns.BiteCommand(arg)
-    arg = strtrim(arg or "")
-    local s = ReelDB.settings
-    if arg == "move" then
-        s.biteRingLocked = not s.biteRingLocked
-        ns.Print(s.biteRingLocked and "Bite ring and line locked." or "Bite ring and line unlocked: drag them where you want them, then /reel bite move again to lock them.")
-        return
-    end
-    local which, size = arg:match("^size%s+(%a+)%s+(%d+)$")
-    if not which then which, size = "ring", arg:match("^size%s+(%d+)$") end
-    if size and (which == "ring" or which == "line") then
-        local key = which == "ring" and "biteRingScale" or "biteLineScale"
-        s[key] = math.max(40, math.min(300, tonumber(size)))
-        ns.PlaceBiteRing()
-        ns.Print(string.format("Bite %s size: %d%%.", which, s[key]))
-        return
-    end
-    if arg == "reset" then
-        s.biteRingX, s.biteRingY, s.biteRingScale = nil, nil, 100
-        s.biteLineX, s.biteLineY, s.biteLineScale = nil, nil, 100
-        ns.PlaceBiteRing()
-        ns.Print("Bite ring and line back in their places, at 100%.")
-        return
-    end
-    if CUES[arg] then
-        s[CUES[arg]] = not s[CUES[arg]]
-        ns.Print(string.format("Bite window %s: %s", arg, s[CUES[arg]] and "on" or "off"))
-        if ns.UpdateBar then ns.UpdateBar() end
-        return
-    end
-    local n = 0   -- catches with their wait recorded (Log.lua keeps it on every catch)
-    for _, c in ipairs(ns.Data() and ns.Data().catches or {}) do if c[10] then n = n + 1 end end
-    ns.Print(string.format("Bite window: from %d seconds after the cast to its end (%d catches timed).", QUIET, n))
-    local list = {}
-    for _, name in ipairs({ "bar", "ring", "line", "edges", "reel", "tick" }) do
-        list[#list + 1] = name .. " " .. (ns.BiteCue(name) and "on" or "off")
-    end
-    ns.Print("  " .. table.concat(list, ", ") .. ".  /reel bite <name> turns one on or off.")
-    ns.Print(string.format("  Ring %d%%, line %d%%, %s.  /reel bite move, /reel bite size ring|line <40-300>, /reel bite reset.",
-        s.biteRingScale or 100, s.biteLineScale or 100, s.biteRingLocked and "locked" or "unlocked"))
+-- /reel bite opens the Bite window page in Options.
+function ns.BiteCommand()
+    ns.OpenOptions("Bite window")
 end
+
+-- The Bite window page in Options: each cue's switch, then the ring and line's lock, sizes and reset.
+ns.RegisterPage({
+    name = "Bite window",
+    order = 16,
+    build = function(panel)
+        local s = ReelDB.settings
+        local controls = {}
+        local L, W = ns.L, ns.W
+
+        local note = W.Note(panel, string.format(L["No fish bites in the first %d seconds of a cast. After that one can bite any time until the cast runs out. Show that stretch with:"], QUIET), ns.CONTENT_WIDTH - 4)
+        note:SetPoint("TOPLEFT", 0, 0)
+
+        local above = note
+        local function Cue(name, text, gap, x)
+            local cb = W.Checkbox(panel, text,
+                function() return ns.BiteCue(name) end,
+                function(v)
+                    s[CUES[name]] = v
+                    if ns.UpdateBar then ns.UpdateBar() end
+                end)
+            cb:SetPoint("TOPLEFT", above, "BOTTOMLEFT", x or 0, gap or -2)
+            controls[#controls + 1] = cb
+            above = cb
+            return cb
+        end
+        Cue("ring", L["Ring that fills over the cast"], -8)
+        Cue("line", L["Line that grows over the cast"])
+        local colours = W.Note(panel, L["Blue while nothing can bite yet, amber once a fish can."], ns.CONTENT_WIDTH - 30)
+        colours:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 26, 0)
+        above = colours
+        Cue("reel", L["Reel click as bites can start"], -6, -26)
+        Cue("tick", L["Ticks that quicken to the end"])
+        Cue("bar", L["Band on the fishing bar's countdown"])
+        Cue("edges", L["Glow at the screen's edges"])
+
+        local locked = W.Checkbox(panel, L["Lock ring and line"],
+            function() return s.biteRingLocked end,
+            function(v) s.biteRingLocked = v end)
+        locked:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -16)
+        W.Tip(locked, L["While unlocked, the ring and line stay visible with this page or the R.E.E.L. window open so you can drag them into place."])
+        controls[#controls + 1] = locked
+
+        local ringSize = W.Slider(panel, L["Ring size"], 40, 300, 10, "%",
+            function() return s.biteRingScale or 100 end,
+            function(v) s.biteRingScale = v; ns.PlaceBiteRing() end)
+        local lineSize = W.Slider(panel, L["Line size"], 40, 300, 10, "%",
+            function() return s.biteLineScale or 100 end,
+            function(v) s.biteLineScale = v; ns.PlaceBiteRing() end)
+        ringSize:SetPoint("TOPLEFT", locked, "BOTTOMLEFT", W.Room(80, ringSize, lineSize), -14)
+        lineSize:SetPoint("TOPLEFT", ringSize, "BOTTOMLEFT", 0, -22)
+        controls[#controls + 1] = ringSize
+        controls[#controls + 1] = lineSize
+
+        local function Refresh() for _, c in ipairs(controls) do c.Refresh() end end
+        local reset = W.Button(panel, L["Reset ring and line"], 150, function()
+            s.biteRingX, s.biteRingY, s.biteRingScale = nil, nil, 100
+            s.biteLineX, s.biteLineY, s.biteLineScale = nil, nil, 100
+            ns.PlaceBiteRing()
+            Refresh()
+        end)
+        reset:SetPoint("TOPLEFT", locked, "BOTTOMLEFT", 0, -78)
+
+        return Refresh
+    end,
+})

@@ -1,5 +1,5 @@
 -- R.E.E.L.'s settings in the game's Options > AddOns (Settings canvas categories): R.E.E.L. with
--- one page per settings page, alphabetically: Bar, Casting (with One key), Clean View, General,
+-- one page per settings page, alphabetically: Bar, Bite window, Casting (with One key), Clean View, General,
 -- Immersion, Sound. Each page is one column at the canvas width, scrolling as a whole when it's
 -- long, built the first time it's shown. Inside Blizzard's frame the page keeps only Hal's type
 -- and amber.
@@ -17,7 +17,7 @@ local PAD, GAP, HEAD = 16, 20, 54
 
 local PAGES = {}
 -- Page names are keys (ns.PageNamed, ns.OpenOptions); they are shown through L[def.name].
-for _, name in ipairs({ "Bar", "Casting", "Clean View", "General", "Immersion", "Sound" }) do
+for _, name in ipairs({ "Bar", "Bite window", "Casting", "Clean View", "General", "Immersion", "Sound" }) do
     PAGES[#PAGES + 1] = { name = name, columns = { { page = name } } }
 end
 
@@ -129,7 +129,7 @@ local function OpenKeyBindings()
 end
 
 -- The landing page (site/art/ui/mockup/options-home.html): the nameplate, the presets, the key
--- bindings with their keys, the journal's export, the About line and the six pages as links.
+-- bindings with their keys, the journal's export, the About line and the seven pages as links.
 -- Everything sits at a fixed place and fits the canvas.
 local function BuildLanding(frame)
     local plate = frame:CreateTexture(nil, "ARTWORK")

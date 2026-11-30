@@ -18,10 +18,10 @@
 -- twice; a character whose rows don't check out is left exactly as it is.
 --
 -- Saved per character, when catchGaps = 1:
---   catches     = rows { gap, zone, subzone, x, y, itemID, qty, skill, level }
+--   catches     = rows { gap, zone, subzone, x, y, itemID, qty, skill, level, wait }
 --   catchBlocks = list of strings, oldest first, each BLOCK rows before the catches above:
 --                 rows split by ";", fields by "," (gap, zone index, subzone index, x, y, item,
---                 qty, skill, level), empty for nil; zone and subzone index into catchNames
+--                 qty, skill, level, wait), empty for nil; blocks packed before 1.11 have no wait; zone and subzone index into catchNames
 --   catchNames  = the zone and subzone names the blocks use
 
 local _, ns = ...
@@ -34,7 +34,7 @@ local BLOCK = 1000
 local function Safe() return ns.saveSafe or SAFE end
 
 local function Row(r, t)
-    return { t, r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9] } -- by index: x and y can be nil
+    return { t, r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10] } -- by index: x, y and wait can be nil
 end
 
 local function Valid(list)
@@ -62,7 +62,7 @@ local function Pack(rows, from, to, names, index)
     for i = from, to do
         local r = rows[i]
         out[#out + 1] = table.concat({ Field(r[1]), Name(r[2]), Name(r[3]), Field(r[4]), Field(r[5]),
-            Field(r[6]), Field(r[7]), Field(r[8]), Field(r[9]) }, ",")
+            Field(r[6]), Field(r[7]), Field(r[8]), Field(r[9]), Field(r[10]) }, ",")
     end
     return table.concat(out, ";")
 end
@@ -71,11 +71,11 @@ local function Unpack(block, names, out)
     for row in block:gmatch("[^;]+") do
         local f, k = {}, 0
         for v in (row .. ","):gmatch("([^,]*),") do k = k + 1; f[k] = v end
-        local function N(i) return f[i] ~= "" and tonumber(f[i]) or nil end
+        local function N(i) return f[i] and f[i] ~= "" and tonumber(f[i]) or nil end
         local function S(i) return f[i] ~= "" and names[tonumber(f[i])] or nil end
         local gap = N(1)
         if not gap then error("R.E.E.L.: a packed catch block is damaged") end
-        out[#out + 1] = { gap, S(2), S(3), N(4), N(5), N(6), N(7), N(8), N(9) }
+        out[#out + 1] = { gap, S(2), S(3), N(4), N(5), N(6), N(7), N(8), N(9), N(10) }
     end
 end
 

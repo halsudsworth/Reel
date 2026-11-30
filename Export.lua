@@ -160,14 +160,14 @@ function ns.ExportString(days)
         end
     end
 
-    -- Row: time, zone, x, y, item, qty, skill, level, subzone.
+    -- Row: time, zone, x, y, item, qty, skill, level, subzone, wait (seconds from cast to catch, 1.11+).
     local catches, before = {}, nil
     local cutoff = days and now - days * 86400
     for _, c in ipairs(data.catches) do
         if cutoff and c[1] < cutoff then
             if not before or c[1] > before then before = c[1] end
         else
-            catches[#catches + 1] = List({ Num(c[1]), Num(Zone(c[2])), Num(c[4]), Num(c[5]), Num(c[6]), Num(c[7]), Num(c[8]), Num(c[9]), Num(Sub(c[3])) })
+            catches[#catches + 1] = List({ Num(c[1]), Num(Zone(c[2])), Num(c[4]), Num(c[5]), Num(c[6]), Num(c[7]), Num(c[8]), Num(c[9]), Num(Sub(c[3])), Num(c[10]) })
         end
     end
 

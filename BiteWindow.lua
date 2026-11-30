@@ -25,7 +25,6 @@ ns.RegisterDefaults({
     -- biteRingX, biteRingY, biteLineX, biteLineY: offsets from the screen's middle
 })
 
-local KEEP = 100          -- waits remembered (ReelDB.biteWaits, for checking the timing; not used)
 local QUIET = 6           -- seconds after the cast before anything bites (a catch at 6.9 s, 2026-11-30)
 local CAST = 27           -- seconds a cast lasts, when the channel doesn't say
 local TICK_FIRST = 1.0   -- seconds to the first tick after the reel roll
@@ -71,16 +70,6 @@ ns.On("UNIT_SPELLCAST_CHANNEL_STOP", function(unit)
     if unit == "player" then channeling = false end
 end)
 
-ns.On("REEL_CATCH", function()
-    if not castAt then return end
-    local wait = GetTime() - castAt
-    castAt = nil
-    if wait <= 0 or wait > 40 then return end
-    ReelDB.biteWaits = ReelDB.biteWaits or {}
-    local waits = ReelDB.biteWaits
-    waits[#waits + 1] = math.floor(wait * 10 + 0.5) / 10
-    while #waits > KEEP do table.remove(waits, 1) end
-end)
 
 -- Edges: four soft amber gradients at the screen's edges.
 local edges
@@ -392,7 +381,8 @@ function ns.BiteCommand(arg)
         if ns.UpdateBar then ns.UpdateBar() end
         return
     end
-    local n = ReelDB.biteWaits and #ReelDB.biteWaits or 0
+    local n = 0   -- catches with their wait recorded (Log.lua keeps it on every catch)
+    for _, c in ipairs(ns.Data() and ns.Data().catches or {}) do if c[10] then n = n + 1 end end
     ns.Print(string.format("Bite window: from %d seconds after the cast to its end (%d catches timed).", QUIET, n))
     local list = {}
     for _, name in ipairs({ "bar", "ring", "line", "edges", "reel", "tick" }) do

@@ -12,7 +12,9 @@
 --                        fish, bonus, items, zones = { zone -> fish } }
 --   records.stack    = { qty, link, time, zone }
 --   catches          = list, oldest first, one row per item per catch:
---                      { time, zone, subzone, x, y, itemID, qty, skill, level }
+--                      { time, zone, subzone, x, y, itemID, qty, skill, level, wait }
+--                      wait: seconds from the cast to the catch, to a tenth (nil on catches from
+--                      before 1.11, or when the cast wasn't seen)
 --                      (saved as gaps between times, real times in memory: SaveFormat.lua)
 --   id               = 16 random hex characters, made once; the site knows the
 --                      character's pastes by it
@@ -202,7 +204,8 @@ end)
 -- LOOT_READY comes first and is the one that fires with auto-loot on, when the
 -- window never opens; LOOT_OPENED stays in case a client skips LOOT_READY.
 local counted = false
-ns.On("REEL_CAST", function() counted = false end)
+local castAt -- GetTime() of the cast now in the water, for each catch's wait
+ns.On("REEL_CAST", function() counted = false; castAt = GetTime() end)
 
 local function OnLoot()
     if not data or not IsFishingLoot() or counted then return end
@@ -218,6 +221,10 @@ local function OnLoot()
     local x, y = ns.MapPosition()
     local skill = ns.FishingSkill()
     local level = UnitLevel("player")
+    local wait = castAt and GetTime() - castAt
+    castAt = nil
+    if wait and (wait <= 0 or wait > 40) then wait = nil end
+    if wait then wait = math.floor(wait * 10 + 0.5) / 10 end
     entry.catches = entry.catches + 1
     if skillCell then skillCell[2] = skillCell[2] + 1 end
     session.catches = session.catches + 1
@@ -234,7 +241,7 @@ local function OnLoot()
             AddItem(session.items, id, link, qty, quality)
             session.fish = session.fish + qty
             session.zones[zone] = (session.zones[zone] or 0) + qty
-            table.insert(data.catches, { now, zone, sub, x, y, id, qty, skill, level })
+            table.insert(data.catches, { now, zone, sub, x, y, id, qty, skill, level, wait })
 
             local fish = AddItem(data.fish, id, link, qty, quality)
             if not fish.first then

@@ -152,7 +152,9 @@ local function BuildMarks()
     ring.cd = Sweep(AMBER, 1)
     ring.quiet = Sweep(QUIET_COLOR, 2)
     -- the notch where the quiet start ends, on the ring's track (placed each cast)
-    ring.notch = ring:CreateTexture(nil, "OVERLAY")
+    ring.top = CreateFrame("Frame", nil, ring)   -- above both sweeps
+    ring.top:SetAllPoints(); ring.top:SetFrameLevel(ring:GetFrameLevel() + 3)
+    ring.notch = ring.top:CreateTexture(nil, "OVERLAY")
     ring.notch:SetSize(2, h * RING_SIZE * 12 / 128)   -- a thin tick across the ring's band
     ring.notch:SetColorTexture(1, 1, 1, 0.8)
     marks.ring = ring

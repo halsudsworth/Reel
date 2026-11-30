@@ -359,23 +359,54 @@ local function TipLog(how)
         unit = Safe(unit), item = Safe(item), x = x, y = y }
     while #list > 60 do table.remove(list, 1) end
 end
+-- Counts for this session (ReelDB.tipStats, replaced at each load): how often each hook ran, and
+-- the last errors, so a hook that never runs or always fails shows up.
+local stats = { shows = 0, ticks = 0, changes = 0, dataCalls = 0, errors = {} }
+local function Try(where, f, ...)
+    local ok, err = pcall(f, ...)
+    if not ok then
+        local e = stats.errors
+        e[#e + 1] = where .. ": " .. tostring(err)
+        while #e > 10 do table.remove(e, 1) end
+    end
+    if ReelDB then ReelDB.tipStats = stats end
+end
 if GameTooltip then
     GameTooltip:HookScript("OnShow", function(tt)
-        pcall(WorldTip, tt)
-        pcall(TipLog, "show")
-        local fs = _G.GameTooltipTextLeft1
-        lastLine = Safe(fs and fs:GetText())
+        stats.shows = stats.shows + 1
+        Try("WorldTip", WorldTip, tt)
+        Try("TipLog", TipLog, "show")
+        Try("lastLine", function() local fs = _G.GameTooltipTextLeft1; lastLine = Safe(fs and fs:GetText()) end)
     end)
     C_Timer.NewTicker(0.5, function()
-        pcall(function()
+        stats.ticks = stats.ticks + 1
+        Try("tick", function()
             if not GameTooltip:IsShown() then lastLine = nil; return end
             local fs = _G.GameTooltipTextLeft1
             local text = Safe(fs and fs:GetText())
             if text ~= lastLine then
                 lastLine = text
-                pcall(TipLog, "changed")
-                pcall(WorldTip, GameTooltip)
+                stats.changes = stats.changes + 1
+                Try("TipLog", TipLog, "changed")
+                Try("WorldTip", WorldTip, GameTooltip)
             end
+        end)
+    end)
+end
+-- The newer tooltip system, where the client has it: every tooltip's data, whatever frame shows it.
+stats.hasProcessor = TooltipDataProcessor ~= nil and TooltipDataProcessor.AddTooltipPostCall ~= nil
+if stats.hasProcessor then
+    local all = Enum and Enum.TooltipDataType and (TooltipDataProcessor.AllTypes or "ALL")
+    Try("AddTooltipPostCall", TooltipDataProcessor.AddTooltipPostCall, all, function(tt, data)
+        stats.dataCalls = stats.dataCalls + 1
+        Try("dataCall", function()
+            if not ReelDB then return end
+            ReelDB.tipData = ReelDB.tipData or {}
+            local list = ReelDB.tipData
+            local line = data and data.lines and data.lines[1]
+            list[#list + 1] = { t = ns.Now(), type = Safe(data and data.type), id = Safe(data and data.id),
+                text = Safe(line and line.leftText), frame = Safe(tt and tt.GetName and tt:GetName()) }
+            while #list > 60 do table.remove(list, 1) end
         end)
     end)
 end

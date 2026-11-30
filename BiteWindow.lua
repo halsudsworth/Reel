@@ -147,7 +147,7 @@ local function BuildMarks()
     end
     -- the notch where the quiet start ends, on the ring's track (placed each cast)
     ring.notch = ring:CreateTexture(nil, "OVERLAY")
-    ring.notch:SetSize(h * RING_SIZE * 0.1, h * RING_SIZE * 0.1)
+    ring.notch:SetSize(2, h * RING_SIZE * 12 / 128)   -- a thin tick across the ring's band
     ring.notch:SetColorTexture(1, 1, 1, 0.8)
     marks.ring = ring
     local line = CreateFrame("Frame", nil, marks)
@@ -191,6 +191,7 @@ local function UpdateMarks(elapsed, start, lo, hi, t)
             local radius = marks.ring:GetWidth() * 57 / 128
             marks.ring.notch:ClearAllPoints()
             marks.ring.notch:SetPoint("CENTER", marks.ring, "CENTER", radius * math.sin(angle), radius * math.cos(angle))
+            if marks.ring.notch.SetRotation then marks.ring.notch:SetRotation(-angle) end
             local half = marks.line:GetWidth() * lo / hi / 2
             marks.line.notches[1]:ClearAllPoints(); marks.line.notches[1]:SetPoint("CENTER", marks.line, "CENTER", -half, 0)
             marks.line.notches[2]:ClearAllPoints(); marks.line.notches[2]:SetPoint("CENTER", marks.line, "CENTER", half, 0)

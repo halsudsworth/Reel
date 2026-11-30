@@ -134,17 +134,23 @@ local function BuildMarks()
     ring.track = ring:CreateTexture(nil, "BACKGROUND")
     ring.track:SetAllPoints(); ring.track:SetTexture(TEXTURES .. "bite-ring")
     ring.track:SetVertexColor(0, 0, 0, 0.45)
-    local ok, cd = pcall(CreateFrame, "Cooldown", nil, ring, "CooldownFrameTemplate")
-    if ok and cd then
+    -- two sweeps over the whole cast: amber underneath, slate blue on top; the blue one stops where
+    -- the quiet start ends, so the blue part stays blue and the amber carries on past it
+    local function Sweep(color, level)
+        local ok, cd = pcall(CreateFrame, "Cooldown", nil, ring, "CooldownFrameTemplate")
+        if not ok or not cd then return nil end
         cd:SetAllPoints()
+        cd:SetFrameLevel(ring:GetFrameLevel() + level)
         if cd.SetSwipeTexture then cd:SetSwipeTexture(TEXTURES .. "bite-ring") end
-        if cd.SetSwipeColor then cd:SetSwipeColor(AMBER[1], AMBER[2], AMBER[3], 0.95) end
+        if cd.SetSwipeColor then cd:SetSwipeColor(color[1], color[2], color[3], 0.95) end
         if cd.SetDrawEdge then cd:SetDrawEdge(false) end
         if cd.SetDrawBling then cd:SetDrawBling(false) end
         if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(true) end
         if cd.SetReverse then cd:SetReverse(true) end
-        ring.cd = cd
+        return cd
     end
+    ring.cd = Sweep(AMBER, 1)
+    ring.quiet = Sweep(QUIET_COLOR, 2)
     -- the notch where the quiet start ends, on the ring's track (placed each cast)
     ring.notch = ring:CreateTexture(nil, "OVERLAY")
     ring.notch:SetSize(2, h * RING_SIZE * 12 / 128)   -- a thin tick across the ring's band
@@ -171,7 +177,7 @@ local function BuildMarks()
     marks:SetAlpha(0)
 end
 
-local marksCast, marksAlpha, marksQuiet = nil, 0, nil
+local marksCast, marksAlpha, quietStopped = nil, 0, false
 local function UpdateMarks(elapsed, start, lo, hi, t)
     local ringOn, lineOn = ns.BiteCue("ring"), ns.BiteCue("line")
     local live = start and t <= hi
@@ -183,8 +189,13 @@ local function UpdateMarks(elapsed, start, lo, hi, t)
         marks.ring:SetShown(ringOn)
         marks.line:SetShown(lineOn)
         if marksCast ~= start then
-            marksCast, marksQuiet = start, nil
+            marksCast, quietStopped = start, false
             if marks.ring.cd then marks.ring.cd:SetCooldown(start, hi) end
+            local q = marks.ring.quiet
+            if q then
+                if q.Resume then q:Resume() end
+                q:Show(); q:SetCooldown(start, hi)
+            end
             -- the notches where the quiet start ends: clockwise from the top on the ring, either side
             -- of the middle on the line
             local angle = 2 * math.pi * lo / hi
@@ -196,11 +207,17 @@ local function UpdateMarks(elapsed, start, lo, hi, t)
             marks.line.notches[1]:ClearAllPoints(); marks.line.notches[1]:SetPoint("CENTER", marks.line, "CENTER", -half, 0)
             marks.line.notches[2]:ClearAllPoints(); marks.line.notches[2]:SetPoint("CENTER", marks.line, "CENTER", half, 0)
         end
-        -- the ring's swipe is one colour: slate blue through the quiet start, all amber after
-        if marks.ring.cd and marks.ring.cd.SetSwipeColor and marksQuiet ~= quiet then
-            marksQuiet = quiet
-            local c = quiet and QUIET_COLOR or AMBER
-            marks.ring.cd:SetSwipeColor(c[1], c[2], c[3], 0.95)
+        -- the blue sweep stops at the end of the quiet start: set it to exactly that point and pause
+        -- it (without Pause in the client, it's hidden and the amber shows the whole way)
+        local q = marks.ring.quiet
+        if q and not quiet and not quietStopped then
+            quietStopped = true
+            if q.Pause then
+                q:SetCooldown(GetTime() - lo, hi)
+                q:Pause()
+            else
+                q:Hide()
+            end
         end
         -- the line keeps both: slate blue in the middle for the quiet start, amber beyond
         local w = marks.line:GetWidth()

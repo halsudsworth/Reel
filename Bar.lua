@@ -277,9 +277,10 @@ end
 -- Dragging the bar, from the bar or any row on it. Nothing is laid out again while it moves:
 -- a relayout hides and reshows the rows, and hiding the frame a drag started on ends the drag.
 local moving = false
+local placing = false -- Move bar on the Bar page: Options closed, the bar up to drag and size
 
 local function StartDrag()
-    if ReelDB.settings.barLocked or moving then return end
+    if (ReelDB.settings.barLocked and not placing) or moving then return end
     moving = true
     bar:StartMoving()
 end
@@ -973,7 +974,7 @@ function ns.UpdateBar()
     if hasButton and ns.PoleEquipped() then active = true end
     local wanted = s.bar and (#rows > 0 or caught)
     forFishing = wanted and (active or ns.RecentlyFishing()) and true or false
-    local preview = s.bar and not s.barLocked and (ns.WindowShown() or ns.OptionsShown()) and not forFishing
+    local preview = s.bar and (placing or (not s.barLocked and (ns.WindowShown() or ns.OptionsShown()))) and not forFishing
     if preview then
         previewing = true
         rows = Collect(s)
@@ -999,7 +1000,8 @@ function ns.UpdateBar()
         if (shown and not wasShown) or sig ~= lastSettings or gone then wipe(high) end
         wasShown, lastSettings = shown, sig
         bar:SetShown(shown)
-        bar:EnableMouse(not s.barLocked)
+        bar:EnableMouse(not s.barLocked or placing)
+        bar:EnableMouseWheel(placing)
         if not shown then return end
         layout = Arrange(s, rows)
     else
@@ -1180,13 +1182,54 @@ ns.On("REEL_READY", function()
     Restore()
     bar:Hide()
     ns.bar = bar
+
+    -- Move bar: the mouse wheel over the bar sizes it, 5% a notch, as the Size slider does; what to
+    -- do above it and Done under it.
+    bar:SetScript("OnMouseWheel", function(_, delta)
+        if not placing or InCombatLockdown() then return end
+        local st = ReelDB.settings
+        st.barScale = math.max(70, math.min(150, st.barScale + 5 * delta))
+        bar:SetScale(st.barScale / 100)
+    end)
+    bar.placeHint = UIParent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    bar.placeHint:SetPoint("BOTTOM", bar, "TOP", 0, 10)
+    bar.placeHint:SetText(L["Drag the bar where you want it. Scroll over it to resize it."])
+    bar.placeDone = W.Button(UIParent, L["Done"], 90, function() ns.MoveBar(false) end)
+    bar.placeDone:SetFrameStrata("DIALOG")
+    bar.placeDone:SetPoint("TOP", bar, "BOTTOM", 0, -10)
+    bar.placeHint:Hide(); bar.placeDone:Hide()
     C_Timer.NewTicker(1, ns.UpdateBar)
 end)
+
+-- Move bar (the Bar page): Options closes so the screen is clear, and the bar stays up to drag
+-- and size until Done, which brings the page back. Not in combat: the bar holds secure buttons.
+function ns.MoveBar(on)
+    if not bar then return end
+    if on and InCombatLockdown() then
+        ns.Print(L["The bar can't be moved in combat."])
+        return
+    end
+    placing = on and true or false
+    bar.placeHint:SetShown(placing)
+    bar.placeDone:SetShown(placing)
+    if placing then
+        if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel) end
+        ns.UpdateBar()
+    else
+        ns.UpdateBar()
+        ns.OpenOptions("Bar")
+    end
+end
 
 -- Combat is about to start (the last moment the bar can be changed): a bar that's up only for the
 -- window or Options stops taking clicks, so it can fade out with them in combat.
 ns.On("PLAYER_REGEN_DISABLED", function()
     if not bar or InCombatLockdown() then return end
+    if placing then
+        placing = false
+        bar.placeHint:Hide(); bar.placeDone:Hide()
+        bar:EnableMouseWheel(false)
+    end
     ns.UpdateBar()
     if bar:IsShown() and not forFishing then
         quiet = true
@@ -1226,6 +1269,8 @@ ns.RegisterPage({
             function(v) s.barLocked = v; ns.UpdateBar() end)
         locked:SetPoint("TOPLEFT", 150, 0)
         W.Tip(locked, L["While unlocked, the bar stays visible with this page or the R.E.E.L. window open so you can drag it into place."])
+        local move = W.Button(panel, L["Move bar"], 100, function() ns.MoveBar(true) end)
+        move:SetPoint("LEFT", locked.label, "RIGHT", 16, 0)
 
         local layouts = {
             { value = "vertical", text = L["Vertical"] },

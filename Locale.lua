@@ -621,6 +621,11 @@ L["Immersion"] = "Immersion"
 L["Sound"] = "Sound"
 
 
+-- Bar.lua (Move bar)
+L["Move bar"] = "Move bar"
+L["Drag the bar where you want it. Scroll over it to resize it."] = "Drag the bar where you want it. Scroll over it to resize it."
+L["The bar can't be moved in combat."] = "The bar can't be moved in combat."
+
 -- BiteWindow.lua
 L["Bite window"] = "Bite window"
 L["Show the bite window"] = "Show the bite window"

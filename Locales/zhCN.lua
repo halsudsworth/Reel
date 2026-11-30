@@ -603,6 +603,11 @@ L["You won %d to %d"] = "胜 %d比%d"
 L["You lost %d to %d"] = "负 %d比%d"
 L["Practice Angler"] = "陪练钓手"
 
+-- Bar.lua (Move bar)
+L["Move bar"] = "移动钓鱼条"
+L["Drag the bar where you want it. Scroll over it to resize it."] = "把钓鱼条拖到你想要的位置。在上面滚动鼠标滚轮可调整大小。"
+L["The bar can't be moved in combat."] = "战斗中无法移动钓鱼条。"
+
 -- BiteWindow.lua
 L["Bite window"] = "咬钩窗口"
 L["Show the bite window"] = "显示咬钩窗口"

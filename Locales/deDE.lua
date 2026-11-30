@@ -603,6 +603,11 @@ L["You won %d to %d"] = "Gewonnen, %d zu %d"
 L["You lost %d to %d"] = "Verloren, %d zu %d"
 L["Practice Angler"] = "Übungsangler"
 
+-- Bar.lua (Move bar)
+L["Move bar"] = "Leiste verschieben"
+L["Drag the bar where you want it. Scroll over it to resize it."] = "Zieh die Leiste an die gewünschte Stelle. Scrolle darüber, um die Größe zu ändern."
+L["The bar can't be moved in combat."] = "Die Leiste kann im Kampf nicht verschoben werden."
+
 -- BiteWindow.lua
 L["Bite window"] = "Bisszeit"
 L["Show the bite window"] = "Bisszeit anzeigen"

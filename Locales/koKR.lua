@@ -603,6 +603,11 @@ L["You won %d to %d"] = "%d 대 %d 승리"
 L["You lost %d to %d"] = "%d 대 %d 패배"
 L["Practice Angler"] = "연습 상대"
 
+-- Bar.lua (Move bar)
+L["Move bar"] = "막대 이동"
+L["Drag the bar where you want it. Scroll over it to resize it."] = "막대를 원하는 곳으로 끌어 놓으세요. 위에서 휠을 굴리면 크기가 바뀝니다."
+L["The bar can't be moved in combat."] = "전투 중에는 막대를 옮길 수 없습니다."
+
 -- BiteWindow.lua
 L["Bite window"] = "입질 구간"
 L["Show the bite window"] = "입질 구간 표시"

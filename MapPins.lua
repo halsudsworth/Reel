@@ -30,6 +30,14 @@ local ROLE_TEXT = {
 -- Pin groups by map ID: { x, y, npcs = {...} }, built once the zone names are known.
 local byMap
 
+-- Nat Pagle's pin is for the Artisan Fishing quest: once Artisan is learned (fishing's max rank
+-- 300 or more) there's nothing for you there, so the pin goes.
+local function ArtisanDone()
+    local _, _, maxRank = ns.FishingSkill()
+    return (maxRank or 0) >= 300
+end
+local artisan
+
 local function MapIDs()
     local ids = {}
     for id, english in pairs(ns.CALENDAR_DATA and ns.CALENDAR_DATA.maps or {}) do
@@ -44,9 +52,10 @@ local function Groups()
     local ids = MapIDs()
     local faction = UnitFactionGroup and UnitFactionGroup("player")
     local mine = faction == "Alliance" and "A" or faction == "Horde" and "H" or nil
+    artisan = ArtisanDone()
     for _, npc in ipairs(ns.FISHING_NPCS or {}) do
         local map = ids[npc.zone]
-        if map and (npc.faction == "both" or npc.faction == mine) then
+        if map and (npc.faction == "both" or npc.faction == mine) and not (npc.role == "quest" and artisan) then
             local list = byMap[map] or {}
             byMap[map] = list
             local group
@@ -330,6 +339,14 @@ ns.On("PLAYER_ENTERING_WORLD", function()
     StartMinimap()
 end)
 ns.On("ZONE_CHANGED_NEW_AREA", FindMiniGroups)
+-- Artisan just learned: Nat Pagle's quest pin goes without a reload.
+ns.On("SKILL_LINES_CHANGED", function()
+    if byMap and artisan ~= ArtisanDone() then
+        byMap = nil
+        FindMiniGroups()
+        RefreshWorldMap()
+    end
+end)
 ns.On("ADDON_LOADED", function(name)
     if name == "Blizzard_WorldMap" then SetupWorldMap() end
 end)

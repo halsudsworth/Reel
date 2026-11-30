@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.11.1
+
+- Looking for someone to duel? Type /reel duel with nobody targeted. R.E.E.L. asks who on your realm is open to fishing duels right now, lists them in chat and opens a menu to challenge one of them.
+- New: Open to fishing duels on the General page, on by default. Turn it off and you won't show up when people look, and challenges are turned down for you.
+- The General page's boxes now sit under headings.
+
 ## 1.11.0
 
 - New: the bite window. No fish bites in the first 6 seconds of a cast; after that one can bite any time until the cast runs out. Turn it on with Show the bite window on the new Bite window page in Options (or type /reel bite). From your cast, a ring and a line fill in slate blue through those first 6 seconds, then amber to the end of the cast. A soft reel click says bites can start, then ticks speed up until the cast ends, and the fishing bar's cast countdown gets a band over the same stretch. Each one has its own box. Move ring and line puts them on a clear screen: drag them where you want and scroll over either one to resize it.

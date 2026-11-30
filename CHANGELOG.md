@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.11.0
+
+- New: the bite window. No fish bites in the first 6 seconds of a cast; after that one can bite any time until the cast runs out. Turn it on with Show the bite window on the new Bite window page in Options (or type /reel bite). From your cast, a ring and a line fill in slate blue through those first 6 seconds, then amber to the end of the cast. A soft reel click says bites can start, then ticks speed up until the cast ends, and the fishing bar's cast countdown gets a band over the same stretch. Each one has its own box. Move ring and line puts them on a clear screen: drag them where you want and scroll over either one to resize it.
+- New: Move bar on the Bar page. Options steps aside so you can drag the fishing bar where you want it and scroll over it to resize it, then Done brings you back.
+- Your journal now keeps how long after the cast each catch came, and your export carries it to halsudsworth.com.
+- Your export now carries your finished fishing duels, so halsudsworth.com can show your duel record.
+- Nat Pagle's map pin shows from level 35, when you can take his quest, until you've learned Artisan Fishing.
+
 ## 1.10.0
 
 - New: fishing duels. Right-click a player and choose Fishing Duel, right under Duel, or type /reel duel First Last to challenge anyone running R.E.E.L., wherever they are. Pick First to 5 fish or Most fish in 5 minutes. Both screens count down 3, 2, 1, Go, and a fish only counts if you cast after Go. Only fish count, not crates, clams or other junk. The score shows on the fishing bar; a tie at 5 minutes goes to sudden death, where the next fish wins. If your opponent logs off, the bar waits 2 minutes for them before you win. /reel duel quit gives up.

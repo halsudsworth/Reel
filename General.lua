@@ -82,20 +82,29 @@ ns.RegisterPage({
             function(v) ns.SetWindowScale(v) end)
         size:SetPoint("TOPLEFT", note, "BOTTOMLEFT", W.Room(labelRoom, size), -18)
 
+        -- The boxes under headings, like the Bite window page.
+        local function Head(text, below, x, gap)
+            local h = W.Text(panel, 13, W.C.amber2)
+            h:SetText(text)
+            h:SetPoint("TOPLEFT", below, "BOTTOMLEFT", x or 0, gap or -16)
+            return h
+        end
+
+        local windowHead = Head(L["Window"], note, 0, -56)
         local minimap = W.Checkbox(panel, L["Show minimap button"],
             function() return s.minimapButton end,
             function(v) s.minimapButton = v; ns.UpdateMinimapButton() end)
-        minimap:SetPoint("TOPLEFT", note, "BOTTOMLEFT", 0, -56)
+        minimap:SetPoint("TOPLEFT", windowHead, "BOTTOMLEFT", 0, -4)
 
         local cooking = W.Checkbox(panel, L["Show cooking recipes on fish tooltips"],
             function() return s.cookingTips end,
             function(v) s.cookingTips = v end)
-        cooking:SetPoint("TOPLEFT", minimap, "BOTTOMLEFT", 0, -4)
+        cooking:SetPoint("TOPLEFT", Head(L["Tooltips"], minimap), "BOTTOMLEFT", 0, -4)
 
         local worldPins = W.Checkbox(panel, L["Show fishing trainers and vendors on the world map"],
             function() return s.mapPinsWorld end,
             function(v) s.mapPinsWorld = v; ns.RefreshMapPins() end)
-        worldPins:SetPoint("TOPLEFT", cooking, "BOTTOMLEFT", 0, -4)
+        worldPins:SetPoint("TOPLEFT", Head(L["Map pins"], cooking), "BOTTOMLEFT", 0, -4)
 
         local miniPins = W.Checkbox(panel, L["Show fishing trainers and vendors on the minimap"],
             function() return s.mapPinsMinimap end,
@@ -105,11 +114,12 @@ ns.RegisterPage({
         local duels = W.Checkbox(panel, L["Open to fishing duels"],
             function() return s.duelOpen end,
             function(v) s.duelOpen = v end)
-        duels:SetPoint("TOPLEFT", miniPins, "BOTTOMLEFT", 0, -4)
-        W.Tip(duels, L["Other R.E.E.L. players can see you when they look for someone to duel (/reel duel), and can challenge you. Off, challenges are turned down for you."])
+        duels:SetPoint("TOPLEFT", Head(L["Fishing duels"], miniPins), "BOTTOMLEFT", 0, -4)
+        local duelNote = W.Note(panel, L["Other R.E.E.L. players can see you when they look for someone to duel (/reel duel), and can challenge you. Off, challenges are turned down for you."], ns.CONTENT_WIDTH - 30)
+        duelNote:SetPoint("TOPLEFT", duels, "BOTTOMLEFT", 26, 0)
 
         local reset = W.Button(panel, L["Reset catch data..."], 150, ns.ConfirmReset)
-        reset:SetPoint("TOPLEFT", duels, "BOTTOMLEFT", 4, -16)
+        reset:SetPoint("TOPLEFT", duelNote, "BOTTOMLEFT", -22, -16)
 
         return function()
             delay.Refresh()

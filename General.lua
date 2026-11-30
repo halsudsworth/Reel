@@ -102,8 +102,14 @@ ns.RegisterPage({
             function(v) s.mapPinsMinimap = v; ns.RefreshMapPins() end)
         miniPins:SetPoint("TOPLEFT", worldPins, "BOTTOMLEFT", 0, -4)
 
+        local duels = W.Checkbox(panel, L["Open to fishing duels"],
+            function() return s.duelOpen end,
+            function(v) s.duelOpen = v end)
+        duels:SetPoint("TOPLEFT", miniPins, "BOTTOMLEFT", 0, -4)
+        W.Tip(duels, L["Other R.E.E.L. players can see you when they look for someone to duel (/reel duel), and can challenge you. Off, challenges are turned down for you."])
+
         local reset = W.Button(panel, L["Reset catch data..."], 150, ns.ConfirmReset)
-        reset:SetPoint("TOPLEFT", miniPins, "BOTTOMLEFT", 4, -16)
+        reset:SetPoint("TOPLEFT", duels, "BOTTOMLEFT", 4, -16)
 
         return function()
             delay.Refresh()
@@ -112,6 +118,7 @@ ns.RegisterPage({
             cooking.Refresh()
             worldPins.Refresh()
             miniPins.Refresh()
+            duels.Refresh()
         end
     end,
 })

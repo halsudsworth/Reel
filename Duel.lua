@@ -14,6 +14,10 @@
 --   S times  my counted fish, seconds after Go in tenths, comma separated; sent on every catch
 --            and every HEARTBEAT seconds, whole, so a dropped message is mended by the next one
 --   Q        I give up
+--   W        who's open to duels? addressed to "*": every copy that's open and not dueling answers
+--   H        I'm open (the answer to W)
+-- "Open to fishing duels" (General page, on by default): off, a challenge is turned down with
+-- N "closed" and W goes unanswered.
 -- A player not heard from for SILENT seconds shows "Waiting for ..." and forfeits WAIT seconds later.
 -- A result is final once it has held for GRACE seconds, so a score still on its way can change it.
 -- The duel is kept in ReelDB.duel and picks up again after a /reload. Finished duels are kept per
@@ -36,6 +40,12 @@ local RESUME = 150         -- a /reload within this long picks the duel back up
 local KEEP = 200           -- finished duels kept per character
 local RETRY_CODES = { [3] = true, [8] = true, [9] = true }
 local GAFFER_JACK = 6717   -- in FishData, but it's gears
+local WHO_WAIT = 4         -- seconds /reel duel listens for who's open
+local WHO_SPREAD = 1.5     -- answers to W spread over this long, so they don't all go at once
+
+ns.RegisterDefaults({
+    duelOpen = true, -- open to fishing duels: shows up in /reel duel and gets challenges
+})
 
 local RACES = { first5 = L["First to 5 fish"], most5 = L["Most fish in 5 minutes"] }
 
@@ -293,6 +303,7 @@ StaticPopupDialogs.REEL_DUEL_ASK = {
 
 local function Asked(from, id, race)
     if not RACES[race] then return end
+    if not ReelDB.settings.duelOpen then Send("N", from, id, "closed") return end
     if Busy() then Send("N", from, id, "busy") return end
     local line = string.format(L["%s challenges you to a fishing duel: %s"], from, RACES[race])
     local data = { from = from, id = id, race = race, line = line, until_ = GetTime() + ASK_SECONDS }
@@ -309,12 +320,21 @@ ns.On("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
     if tag ~= TAG then return end
     sender = sender:gsub("%-.*$", "")
     local me = ns.CharKey()
-    if Lower(to) ~= Lower(me) or Lower(sender) == Lower(me) then return end
+    if Lower(sender) == Lower(me) then return end
+    -- who's open: asked of everyone; answered by each copy that's open and not dueling
+    if kind == "W" and to == "*" then
+        if ReelDB.settings.duelOpen and not Busy() then
+            C_Timer.After(math.random() * WHO_SPREAD, function() Send("H", sender, id) end)
+        end
+        return
+    end
+    if Lower(to) ~= Lower(me) then return end
     ReelDB.duelLog = ReelDB.duelLog or {}
     table.insert(ReelDB.duelLog, { t = ns.Now(), from = sender, kind = kind, id = id })
     while #ReelDB.duelLog > 40 do table.remove(ReelDB.duelLog, 1) end
 
     if kind == "C" then return Asked(sender, id, a) end
+    if kind == "H" then return ns.DuelHeardOpen(sender, id) end
     local d = duel
     if not d or d.id ~= id or Lower(d.opp) ~= Lower(sender) then return end
     d.opp = sender -- their own spelling of their name
@@ -325,7 +345,9 @@ ns.On("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
         Start(d)
     elseif kind == "N" and d.state == "asking" then
         duel = nil; ReelDB.duel = nil
-        ns.Print(string.format(a == "busy" and L["%s is already in a fishing duel."] or L["%s declined the fishing duel."], sender))
+        local why = a == "busy" and L["%s is already in a fishing duel."] or a == "closed" and L["%s isn't taking fishing duels."]
+            or L["%s declined the fishing duel."]
+        ns.Print(string.format(why, sender))
     elseif kind == "S" and d.state == "on" then
         d.theirs, d.heard = ParseTimes(a), GetTime()
         Refresh()
@@ -426,7 +448,7 @@ function ns.DuelCommand(rest)
         local first, last = UnitName("target")
         name = (last and last ~= "") and (first .. " " .. last) or first
     end
-    if not name or name == "" then ns.Print(L["Who to duel? Target a player or type /reel duel First Last."]) return end
+    if not name or name == "" then return ns.DuelWho() end
     if Lower(name) == Lower(ns.CharKey()) then ns.Print(L["You can't duel yourself."]) return end
     PickRace(name)
 end
@@ -454,6 +476,42 @@ local function Races(button, name)
     for _, race in ipairs({ "first5", "most5" }) do
         button:CreateButton(RACES[race], function() ns.ChallengeDuel(name, race) end)
     end
+end
+
+-- /reel duel with no one targeted: asks the channel who's open to duels, listens WHO_WAIT seconds,
+-- then lists them in chat and in a menu to challenge from (each name, its races).
+local whoAsk
+function ns.DuelWho()
+    if not ChannelId() then ns.Print(L["R.E.E.L. hasn't joined its channel yet. Try again in a moment."]) return end
+    local id = string.format("%x%x", math.random(0, 65535), math.random(0, 65535))
+    whoAsk = { id = id, names = {} }
+    Send("W", "*", id)
+    ns.Print(L["Looking for players open to fishing duels..."])
+    C_Timer.After(WHO_WAIT, function()
+        local ask = whoAsk
+        if not ask or ask.id ~= id then return end
+        whoAsk = nil
+        local names = ask.names
+        if #names == 0 then
+            ns.Print(L["Nobody on this realm is open to fishing duels right now."])
+            return
+        end
+        table.sort(names)
+        ns.Print(string.format(L["Open to fishing duels right now: %s. Pick one from the menu, or type /reel duel First Last."], table.concat(names, ", ")))
+        if MenuUtil and MenuUtil.CreateContextMenu then
+            MenuUtil.CreateContextMenu(UIParent, function(_, root)
+                root:CreateTitle(L["Open to fishing duels"])
+                for _, name in ipairs(names) do Races(root:CreateButton(name), name) end
+            end)
+        end
+    end)
+end
+
+function ns.DuelHeardOpen(name, id)
+    local ask = whoAsk
+    if not ask or ask.id ~= id then return end
+    for _, n in ipairs(ask.names) do if Lower(n) == Lower(name) then return end end
+    ask.names[#ask.names + 1] = name
 end
 
 -- Appended at the end with root:CreateButton, the way Blizzard's own guide (11_0_0_MenuImplementationGuide)

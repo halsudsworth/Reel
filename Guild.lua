@@ -14,7 +14,7 @@
 -- 2026-11-21 (tools/channeltest): the channel joins and echoes back, about 10 messages go at once
 -- before the throttle drops the rest, and addon messages by say and yell are refused. Whether
 -- other players hear the channel, and across factions, is what this checks.
--- Kept in ReelDB.channelSeen[name] = { v, f = faction, t, how = "CHANNEL" or "WHISPER" } and
+-- Kept in ReelDB.channelSeen[name] = { v, f = faction, t, how = "CHANNEL" or "WHISPER", r = realm } and
 -- ReelDB.channelStatus. Nothing is shown to the player.
 -- Every message carries version and faction after the kind; older copies ignore the extra field.
 
@@ -79,7 +79,8 @@ local function RecordChannel(name, v, f, how)
     end
     local old = seen[name]
     -- once heard on the channel itself, keep saying so: that's the question
-    seen[name] = { v = v, f = f, t = ns.Now(), how = (old and old.how == "CHANNEL") and "CHANNEL" or how }
+    seen[name] = { v = v, f = f, t = ns.Now(), how = (old and old.how == "CHANNEL") and "CHANNEL" or how,
+        r = GetRealmName and GetRealmName() or nil }
 end
 
 local function ChannelId()

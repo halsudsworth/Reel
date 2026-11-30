@@ -1,16 +1,16 @@
--- The bite window: how long after a cast your fish usually bite, learned from your own catches,
--- and four quiet cues for it, each on its own switch (/reel bite). A test build (2026-11-29):
+-- The bite window: nothing bites in the first QUIET seconds of a cast, then a bite can come any
+-- time until the cast runs out. The same every cast (47 of the user's catches timed 2026-11-29:
+-- the first at 7.2 s, the rest spread to the end, none after 26.7 s; learning a window per
+-- player was tried and dropped, since the game sets the bite and a moving window made the
+-- sound different every cast). Four cues, each on its own switch (/reel bite). A test build:
 -- the switches are slash commands only, and the words are English only, until it's decided
 -- which cues stay.
 --
--- What's measured is the cast to the loot, so your own reaction time is in it. Only casts that
--- caught something count. Until ten catches are in, the window is a rough guess (GUESS).
---
---   bar    the R.E.E.L. bar: a band on the cast countdown where your bites usually come,
---          lit while the countdown is in it (Bar.lua draws it, asking ns.BiteWindow)
---   edges  the screen's edges warm a little while a bite is likely
---   reel   a soft reel click as the window opens
---   tick   a quiet tick through the window, quicker towards its end
+--   bar    the R.E.E.L. bar: a band on the cast countdown from the end of the quiet start to the
+--          end of the cast, lit once the countdown is in it (Bar.lua draws it, asking ns.BiteWindow)
+--   edges  the screen's edges warm a little once a bite can come
+--   reel   a soft reel roll as the quiet start ends
+--   tick   a steady tick from then on, slowly quicker until the cast runs out
 
 local _, ns = ...
 
@@ -18,25 +18,20 @@ ns.RegisterDefaults({
     biteBar = true, biteEdges = true, biteReel = true, biteTick = true,
 })
 
-local KEEP = 100          -- waits remembered
-local LEARNED = 10        -- waits needed before the window is your own
-local GUESS = { 3, 12 }   -- seconds, a rough start (not measured)
+local KEEP = 100          -- waits remembered (ReelDB.biteWaits, for checking the timing; not used)
+local QUIET = 7           -- seconds after the cast before anything bites
+local CAST = 27           -- seconds a cast lasts, when the channel doesn't say
+local TICK_FIRST, TICK_LAST = 1.0, 0.35 -- seconds between ticks at the start and at the end
 local SOUNDS = "Interface\\AddOns\\Reel\\Sounds\\"
 local CUES = { bar = "biteBar", edges = "biteEdges", reel = "biteReel", tick = "biteTick" }
 
 local castAt      -- GetTime() of the cast now in the water
+local castLength = CAST
 local channeling = false
 
--- The window as seconds after the cast (from, to), and whether it's learned: the middle 60% of
--- the remembered waits.
+-- The window as seconds after the cast: from the end of the quiet start to the end of the cast.
 function ns.BiteWindow()
-    local waits = ReelDB and ReelDB.biteWaits
-    if not waits or #waits < LEARNED then return GUESS[1], GUESS[2], false end
-    local sorted = {}
-    for i, w in ipairs(waits) do sorted[i] = w end
-    table.sort(sorted)
-    local function at(p) return sorted[math.max(1, math.min(#sorted, math.floor(#sorted * p + 0.5)))] end
-    return at(0.2), at(0.8), true
+    return QUIET, castLength
 end
 
 function ns.BiteCue(name)
@@ -49,6 +44,9 @@ function ns.BiteCast() return channeling and castAt or nil end
 ns.On("REEL_CAST", function()
     castAt = GetTime()
     channeling = true
+    castLength = CAST
+    local _, _, _, startMS, endMS = UnitChannelInfo("player")
+    if startMS and endMS and endMS > startMS then castLength = (endMS - startMS) / 1000 end
 end)
 
 ns.On("UNIT_SPELLCAST_CHANNEL_STOP", function(unit)
@@ -114,12 +112,12 @@ driver:SetScript("OnUpdate", function(_, elapsed)
     if inside and not reeled then
         reeled = true
         if ns.BiteCue("reel") then Play("bite-reel.ogg") end
-        nextTick = GetTime() + 0.9
+        nextTick = GetTime() + TICK_FIRST
     end
     if inside and ns.BiteCue("tick") and GetTime() >= nextTick then
         Play("bite-tick.ogg")
-        local share = (t - lo) / math.max(0.5, hi - lo)
-        nextTick = GetTime() + (1.1 - 0.7 * math.min(1, share))
+        local share = math.min(1, (t - lo) / math.max(0.5, hi - lo))
+        nextTick = GetTime() + TICK_FIRST - (TICK_FIRST - TICK_LAST) * share
     end
     -- the edges fade in over half a second and out over a second
     local want = (inside and ns.BiteCue("edges")) and 1 or 0
@@ -128,8 +126,7 @@ driver:SetScript("OnUpdate", function(_, elapsed)
     if edges then edges:SetAlpha(glow * 0.35) end
 end)
 
--- /reel bite: the window and the switches. /reel bite bar|edges|reel|tick turns one on or off;
--- /reel bite reset forgets the waits.
+-- /reel bite: the window and the switches. /reel bite bar|edges|reel|tick turns one on or off.
 function ns.BiteCommand(arg)
     arg = strtrim(arg or "")
     local s = ReelDB.settings
@@ -138,18 +135,12 @@ function ns.BiteCommand(arg)
         ns.Print(string.format("Bite window %s: %s", arg, s[CUES[arg]] and "on" or "off"))
         if ns.UpdateBar then ns.UpdateBar() end
         return
-    elseif arg == "reset" then
-        ReelDB.biteWaits = {}
-        ns.Print("Bite window: waits forgotten, back to the rough guess.")
-        return
     end
-    local lo, hi, learned = ns.BiteWindow()
     local n = ReelDB.biteWaits and #ReelDB.biteWaits or 0
-    ns.Print(string.format("Bite window: %.1f to %.1f seconds after the cast (%s, %d catches timed).",
-        lo, hi, learned and "yours" or "a rough guess until 10", n))
+    ns.Print(string.format("Bite window: from %d seconds after the cast to its end (%d catches timed).", QUIET, n))
     local list = {}
     for _, name in ipairs({ "bar", "edges", "reel", "tick" }) do
         list[#list + 1] = name .. " " .. (ns.BiteCue(name) and "on" or "off")
     end
-    ns.Print("  " .. table.concat(list, ", ") .. ".  /reel bite <name> turns one on or off; /reel bite reset forgets the waits.")
+    ns.Print("  " .. table.concat(list, ", ") .. ".  /reel bite <name> turns one on or off.")
 end

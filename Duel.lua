@@ -14,10 +14,13 @@
 --   S times  my counted fish, seconds after Go in tenths, comma separated; sent on every catch
 --            and every HEARTBEAT seconds, whole, so a dropped message is mended by the next one
 --   Q        I give up
---   W        who's open to duels? addressed to "*": every copy that's open and not dueling answers
+--   W        who's open to duels? addressed to "*": every copy that's open, fishing right now and
+--            not dueling answers
 --   H        I'm open (the answer to W)
 -- "Open to fishing duels" (General page, on by default): off, a challenge is turned down with
--- N "closed" and W goes unanswered.
+-- N "closed" and W goes unanswered. Not fishing right now (no cast in FISHING_NOW seconds): a
+-- challenge is turned down with N "notfishing" and W goes unanswered, so nobody gets a duel they
+-- aren't ready for. /reel duel lists friends and guild first, then up to WHO_SHOW in all.
 -- A player not heard from for SILENT seconds shows "Waiting for ..." and forfeits WAIT seconds later.
 -- A result is final once it has held for GRACE seconds, so a score still on its way can change it.
 -- The duel is kept in ReelDB.duel and picks up again after a /reload. Finished duels are kept per
@@ -42,6 +45,8 @@ local RETRY_CODES = { [3] = true, [8] = true, [9] = true }
 local GAFFER_JACK = 6717   -- in FishData, but it's gears
 local WHO_WAIT = 4         -- seconds /reel duel listens for who's open
 local WHO_SPREAD = 1.5     -- answers to W spread over this long, so they don't all go at once
+local WHO_SHOW = 10        -- the most /reel duel lists: friends and guild always, strangers fill the rest
+local FISHING_NOW = 300    -- cast within this long: fishing right now, so findable and challengeable
 
 ns.RegisterDefaults({
     duelOpen = true, -- open to fishing duels: shows up in /reel duel and gets challenges
@@ -229,6 +234,10 @@ local function Busy()
     return duel and duel.state ~= "done"
 end
 
+local function FishingNow()
+    return lastCast > 0 and GetTime() - lastCast < FISHING_NOW
+end
+
 function ns.ChallengeDuel(name, race)
     name = strtrim(name or "")
     if name == "" then return end
@@ -305,6 +314,7 @@ local function Asked(from, id, race)
     if not RACES[race] then return end
     if not ReelDB.settings.duelOpen then Send("N", from, id, "closed") return end
     if Busy() then Send("N", from, id, "busy") return end
+    if not FishingNow() then Send("N", from, id, "notfishing") return end
     local line = string.format(L["%s challenges you to a fishing duel: %s"], from, RACES[race])
     local data = { from = from, id = id, race = race, line = line, until_ = GetTime() + ASK_SECONDS }
     asked[id] = data
@@ -321,9 +331,9 @@ ns.On("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
     sender = sender:gsub("%-.*$", "")
     local me = ns.CharKey()
     if Lower(sender) == Lower(me) then return end
-    -- who's open: asked of everyone; answered by each copy that's open and not dueling
+    -- who's open: asked of everyone; answered by each copy that's open, fishing and not dueling
     if kind == "W" and to == "*" then
-        if ReelDB.settings.duelOpen and not Busy() then
+        if ReelDB.settings.duelOpen and FishingNow() and not Busy() then
             C_Timer.After(math.random() * WHO_SPREAD, function() Send("H", sender, id) end)
         end
         return
@@ -346,7 +356,7 @@ ns.On("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
     elseif kind == "N" and d.state == "asking" then
         duel = nil; ReelDB.duel = nil
         local why = a == "busy" and L["%s is already in a fishing duel."] or a == "closed" and L["%s isn't taking fishing duels."]
-            or L["%s declined the fishing duel."]
+            or a == "notfishing" and L["%s isn't fishing right now."] or L["%s declined the fishing duel."]
         ns.Print(string.format(why, sender))
     elseif kind == "S" and d.state == "on" then
         d.theirs, d.heard = ParseTimes(a), GetTime()
@@ -478,30 +488,81 @@ local function Races(button, name)
     end
 end
 
--- /reel duel with no one targeted: asks the channel who's open to duels, listens WHO_WAIT seconds,
--- then lists them in chat and in a menu to challenge from (each name, its races).
+-- Friends and guild members by name, "first last" lowercased (a "-" in a roster name read as the space).
+local function Norm(s) return Lower((s or ""):gsub("%-", " ")) end
+local function Known()
+    local friends, guild = {}, {}
+    if C_FriendList and C_FriendList.GetNumFriends and C_FriendList.GetFriendInfoByIndex then
+        for i = 1, C_FriendList.GetNumFriends() or 0 do
+            local f = C_FriendList.GetFriendInfoByIndex(i)
+            if f and f.name then friends[Norm(f.name)] = true end
+        end
+    end
+    if IsInGuild and IsInGuild() and GetNumGuildMembers and GetGuildRosterInfo then
+        for i = 1, GetNumGuildMembers() or 0 do
+            local name = GetGuildRosterInfo(i)
+            if name then guild[Norm(name)] = true end
+        end
+    end
+    return friends, guild
+end
+
+-- Who to show: friends, then guild, then strangers picked at random to fill WHO_SHOW. Returns the
+-- list ({ name, label }) and how many strangers were left out.
+local function Pick(names)
+    local friends, guild = Known()
+    local known, strangers = {}, {}
+    for _, n in ipairs(names) do
+        local k = Norm(n)
+        if friends[k] then known[#known + 1] = { name = n, label = string.format(L["%s (friend)"], n), rank = 1 }
+        elseif guild[k] then known[#known + 1] = { name = n, label = string.format(L["%s (guild)"], n), rank = 2 }
+        else strangers[#strangers + 1] = n end
+    end
+    table.sort(known, function(a, b)
+        if a.rank ~= b.rank then return a.rank < b.rank end
+        return a.name < b.name
+    end)
+    for i = #strangers, 2, -1 do
+        local j = math.random(i)
+        strangers[i], strangers[j] = strangers[j], strangers[i]
+    end
+    local room = math.max(0, WHO_SHOW - #known)
+    local kept = {}
+    for i = 1, math.min(room, #strangers) do kept[i] = strangers[i] end
+    table.sort(kept)
+    for _, n in ipairs(kept) do known[#known + 1] = { name = n, label = n } end
+    return known, #strangers - #kept
+end
+
+-- /reel duel with no one targeted: asks the channel who's fishing right now and open to duels,
+-- listens WHO_WAIT seconds, then lists them in chat and in a menu to challenge from (each name, its races).
 local whoAsk
 function ns.DuelWho()
     if not ChannelId() then ns.Print(L["R.E.E.L. hasn't joined its channel yet. Try again in a moment."]) return end
     local id = string.format("%x%x", math.random(0, 65535), math.random(0, 65535))
     whoAsk = { id = id, names = {} }
     Send("W", "*", id)
-    ns.Print(L["Looking for players open to fishing duels..."])
+    -- the guild roster, fresh for when the answers are in
+    if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() elseif GuildRoster then GuildRoster() end
+    ns.Print(L["Looking for players fishing right now who are open to duels..."])
     C_Timer.After(WHO_WAIT, function()
         local ask = whoAsk
         if not ask or ask.id ~= id then return end
         whoAsk = nil
-        local names = ask.names
-        if #names == 0 then
-            ns.Print(L["Nobody on this realm is open to fishing duels right now."])
+        if #ask.names == 0 then
+            ns.Print(L["Nobody fishing right now is open to duels."])
             return
         end
-        table.sort(names)
-        ns.Print(string.format(L["Open to fishing duels right now: %s. Pick one from the menu, or type /reel duel First Last."], table.concat(names, ", ")))
+        local list, more = Pick(ask.names)
+        local labels = {}
+        for i, p in ipairs(list) do labels[i] = p.label end
+        local shown = table.concat(labels, ", ")
+        if more > 0 then shown = string.format(L["%s, and %d more"], shown, more) end
+        ns.Print(string.format(L["Fishing right now and open to duels: %s. Pick one from the menu, or type /reel duel First Last."], shown))
         if MenuUtil and MenuUtil.CreateContextMenu then
             MenuUtil.CreateContextMenu(UIParent, function(_, root)
                 root:CreateTitle(L["Open to fishing duels"])
-                for _, name in ipairs(names) do Races(root:CreateButton(name), name) end
+                for _, p in ipairs(list) do Races(root:CreateButton(p.label), p.name) end
             end)
         end
     end)

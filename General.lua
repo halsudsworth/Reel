@@ -115,7 +115,7 @@ ns.RegisterPage({
             function() return s.duelOpen end,
             function(v) s.duelOpen = v end)
         duels:SetPoint("TOPLEFT", Head(L["Fishing duels"], miniPins), "BOTTOMLEFT", 0, -4)
-        local duelNote = W.Note(panel, L["Other R.E.E.L. players can see you when they look for someone to duel (/reel duel), and can challenge you. Off, challenges are turned down for you."], ns.CONTENT_WIDTH - 30)
+        local duelNote = W.Note(panel, L["While you're fishing, other R.E.E.L. players can find you when they look for someone to duel (/reel duel), and can challenge you. Off, challenges are turned down for you."], ns.CONTENT_WIDTH - 30)
         duelNote:SetPoint("TOPLEFT", duels, "BOTTOMLEFT", 26, 0)
 
         local reset = W.Button(panel, L["Reset catch data..."], 150, ns.ConfirmReset)

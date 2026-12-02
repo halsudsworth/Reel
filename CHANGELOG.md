@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.11.2
+
+- /reel duel now only finds players who are fishing right now (a cast in the last 5 minutes), and a challenge to someone who isn't fishing is turned down for them, so nobody gets a duel they aren't ready for.
+- Friends and guild members come first in the /reel duel list, marked as friend or guild. The list shows up to 10 players, with how many more are out there.
+- Fixed an error when right-clicking an NPC's portrait.
+
 ## 1.11.1
 
 - Looking for someone to duel? Type /reel duel with nobody targeted. R.E.E.L. asks who on your realm is open to fishing duels right now, lists them in chat and opens a menu to challenge one of them.

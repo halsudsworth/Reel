@@ -467,13 +467,21 @@ end
 local MENUS = { "PLAYER", "TARGET", "FOCUS", "PARTY", "RAID_PLAYER", "FRIEND", "ENEMY_PLAYER", "GUILD",
     "CHAT_ROSTER", "COMMUNITIES_WOW_MEMBER", "COMMUNITIES_GUILD_MEMBER" }
 
+-- A secret value (the client hides some names from addons, as on an NPC's target menu) can't be
+-- compared or read at all: those menus get no line.
+local function Secret(v) return issecretvalue and issecretvalue(v) end
+
 local function MenuName(context)
     if not context then return end
-    if context.unit and UnitIsPlayer and UnitIsPlayer(context.unit) then
+    if context.unit then
+        -- a unit menu: only players, never an NPC
+        if not (UnitIsPlayer and UnitIsPlayer(context.unit)) then return end
         local first, last = UnitName(context.unit)
+        if Secret(first) or Secret(last) then return end
         if first then return (last and last ~= "") and (first .. " " .. last) or first end
     end
     local name = context.name
+    if Secret(name) or Secret(context.server) then return end
     if type(name) ~= "string" or name == "" then return end
     name = name:gsub("%-", " ")
     if not name:find(" ") and type(context.server) == "string" and context.server ~= "" then
@@ -583,6 +591,8 @@ local function AddToMenu(_, root, context)
     if not name or Lower(name) == Lower(ns.CharKey()) then return end
     Races(root:CreateButton(L["Fishing Duel"]), name)
 end
+
+ns.DuelMenuName = MenuName -- for the load test
 
 if Menu and Menu.ModifyMenu and MenuUtil then
     for _, which in ipairs(MENUS) do

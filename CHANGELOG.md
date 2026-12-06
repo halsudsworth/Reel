@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.11.3
 
 - Fixed the Fish key putting on another lure with every press when you got pulled into combat, even with a lure already on. In combat it now always casts.
 

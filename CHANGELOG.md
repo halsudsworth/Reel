@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed the Fish key putting on another lure with every press when you got pulled into combat, even with a lure already on. In combat it now always casts.
+
 ## 1.11.2
 
 - /reel duel now only finds players who are fishing right now (a cast in the last 5 minutes), and a challenge to someone who isn't fishing is turned down for them, so nobody gets a duel they aren't ready for.

@@ -1,5 +1,5 @@
 -- One key for the whole loop. Bound under Options > Keybindings > AddOns > Fish:
---   no lure on the pole  -> applies your chosen lure (Bar page)
+--   no lure on the pole  -> applies your chosen lure (Bar page), never in combat
 --   otherwise            -> casts Fishing
 --   bobber out           -> the same key is the interact key, which reels in
 --
@@ -147,6 +147,15 @@ ns.On("REEL_CAST", function()
 end)
 ns.On("UNIT_SPELLCAST_CHANNEL_STOP", function(unit)
     if unit == "player" then SetReeling(false) end
+end)
+-- Combat freezes the macro until it ends. Frozen on "apply lure", every press would put on
+-- another lure over the one that went on (seen 2026-12-06), so combat starts on plain
+-- casting; a lure that runs out mid-combat waits for it to end. PLAYER_REGEN_DISABLED
+-- comes just before the lockdown, while the macro can still be changed.
+ns.On("PLAYER_REGEN_DISABLED", function()
+    if fishButton and ns.fishingName and not InCombatLockdown() then
+        fishButton:SetAttribute("macrotext", "/cast " .. ns.fishingName)
+    end
 end)
 ns.On("PLAYER_REGEN_ENABLED", function()
     -- combat may have blocked a switch either way; start clean and settle on

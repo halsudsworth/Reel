@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.11.4
 
 - Fixed an error from Clean View as you started fishing.
 

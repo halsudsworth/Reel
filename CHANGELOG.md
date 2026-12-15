@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed an error from Clean View as you started fishing.
+
 ## 1.11.3
 
 - Fixed the Fish key putting on another lure with every press when you got pulled into combat, even with a lure already on. In combat it now always casts.

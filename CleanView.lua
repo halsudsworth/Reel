@@ -97,8 +97,12 @@ end
 local function SetIgnore(frame, ignore)
     if not frame or not frame.SetIgnoreParentAlpha then return end
     if original[frame] == nil then
-        -- This client names the getter IsIgnoringParentAlpha.
-        original[frame] = frame.IsIgnoringParentAlpha and frame:IsIgnoringParentAlpha() or false
+        -- This client names the getter IsIgnoringParentAlpha. It can answer with a secret
+        -- boolean (seen 2026-12-14 as fishing started), which can't be tested or put back
+        -- later, so that frame is left alone.
+        local was = frame.IsIgnoringParentAlpha and frame:IsIgnoringParentAlpha()
+        if issecretvalue and issecretvalue(was) then return end
+        original[frame] = was or false
     end
     frame:SetIgnoreParentAlpha(ignore or original[frame])
 end
